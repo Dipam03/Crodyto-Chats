@@ -23,7 +23,8 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.7.1",
     "@capgo/capacitor-file-sharer": "^8.0.0",
-    "firebase": "^13.5.1"
+    "firebase": "^13.5.1",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "vite": "^8.4.4",
