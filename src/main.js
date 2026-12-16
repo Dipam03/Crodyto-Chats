@@ -1,4 +1,5 @@
 import './style.css';
+import './redesign.css';
 import {createUI} from './ui.js';
 const demo = new URLSearchParams(location.search).has('demo');
 const mount=document.getElementById('app');
