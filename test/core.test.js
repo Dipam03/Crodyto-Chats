@@ -50,3 +50,10 @@ test('native scaffold contains real appId and dist webDir',()=>{const config=JSO
 test('all JS and commonjs files pass Node parser',()=>{for(const rel of ['src/main.js','src/ui.js','src/calling.js','src/lib/utils.js','src/services/firebase.js','src/services/realtime.js','src/services/demo.js','functions/index.cjs','functions/lib/validate.cjs','vite.config.js','public/sw.js','public/firebase-messaging-sw.js']){const res=spawnSync(process.execPath,['--check',path.join(root,rel)],{encoding:'utf8'});assert.equal(res.status,0,rel+'\n'+res.stderr)}});
 
 test('Realtime Database rules deny untrusted public writes and protect social privacy',()=>{assert.equal(rules['.write'],false);assert.match(rules.statusFeeds.$viewer.$owner['.read'],/blocked/);assert.match(rules.stories.$owner.$status['.read'],/visibleTo/);assert.match(rules.usernames.$handle['.write'],/auth/);assert.match(rules.crodytoMedia.$id['.write'],/340000/)});
+
+test('original Crodyto stickers are real text-backed RTDB messages, not media uploads',()=>{
+ const live=read('src/services/realtime.js');
+ assert.match(live,/\['image','video','audio'\]\.includes\(type\)&&!data\.path/);
+ assert.match(live,/text:\(type==='text'\|\|type==='sticker'\)\?text:''/);
+ assert.match(read('src/ui.js'),/data-action="send-sticker"/);
+});
