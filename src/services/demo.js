@@ -167,6 +167,7 @@ export async function createService(){
   watchChatMeta:(id,cb)=>watch('chat:'+id,cb,()=>({...chats[id],createdBy:'me'})),
   watchIncomingCalls:cb=>watch('incoming',cb,readers.incoming),
   watchCall:(id,cb)=>watch('call:'+id,cb,()=>({})),
+  watchCallHistory:(id,cb)=>watch('call-history:'+id,cb,()=>[]),
   startCall:()=>Promise.reject(Error('Live audio/video calls require Firebase and a secure HTTPS connection.')),
   answerCall:()=>Promise.reject(Error('Live calls require Firebase.')),
   addCallCandidate:()=>Promise.resolve(),endCall:()=>Promise.resolve(),
