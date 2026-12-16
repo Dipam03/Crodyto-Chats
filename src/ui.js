@@ -50,7 +50,7 @@ const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'https:/
 
 export function createUI(root,api,{demo=false}={}){
  const S={me:null,profile:null,tab:'chats',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,theme:localStorage.getItem('crodyto-theme')||'light',active:false};
- let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null,busyInviteIds=new Set();
+ let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null,busyInviteIds=new Set(),handledInviteIds=new Set();
  document.documentElement.dataset.theme=S.theme;
  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;updateInstallVisibility()});
  window.addEventListener('appinstalled',()=>{installPrompt=null;toast('App installed!');updateInstallVisibility()});
@@ -70,7 +70,7 @@ export function createUI(root,api,{demo=false}={}){
  }
  const action=async(button,callback)=>{if(button?.disabled)return;button&&(button.disabled=true);try{await callback()}catch(err){showError(err)}finally{if(button?.isConnected)button.disabled=false}};
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){hideIncomingBanner();busyInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;shell=false;S.active=false;}
+ function cleanup(){hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -122,7 +122,7 @@ export function createUI(root,api,{demo=false}={}){
     if(S.incoming&&!offers.some(x=>x.callId===S.incoming.callId)){S.incoming=null;hideIncomingBanner();}
     const active=calling?.state()?.active;
     for(const offer of offers){
-     if(offer.callId===S.incoming?.callId)continue;
+     if(offer.callId===S.incoming?.callId||handledInviteIds.has(offer.callId))continue;
      if((active||S.incoming)&&!busyInviteIds.has(offer.callId)){
       busyInviteIds.add(offer.callId);
       api.endCall(offer.chatId,offer.callId,'busy').catch(err=>console.warn('Could not reject a second call',err));
@@ -356,7 +356,7 @@ export function createUI(root,api,{demo=false}={}){
  function hideIncomingBanner(){root.querySelector('#incoming-call-banner')?.remove();}
  function showIncoming(data){
   const caller=data.caller||data.from;
-  fetchProfile(caller).then(profile=>{
+  fetchProfile(caller).catch(()=>null).then(profile=>{
    if(S.incoming?.callId!==data.callId)return;
    hideIncomingBanner();
    const banner=document.createElement('div');banner.id='incoming-call-banner';banner.className='incoming-call-banner';
@@ -507,7 +507,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='logout')return action(el,()=>api.signOut());
   if(kind==='install'){const download=validApkUrl();if(download)window.location.assign(download);else toast('Android APK unavailable.');return}
   if(kind==='call')return action(el,async()=>{if(demo)throw Error('Live calls require Firebase.');if(!canUseCalling())throw Error('Calls require HTTPS and microphone permissions.');await calling.start(S.selected,el.dataset.type)});
-  if(kind==='accept-call')return action(el,async()=>{const incoming=S.incoming;if(!incoming)return;S.incoming=null;hideIncomingBanner();await calling.answer(incoming)});
+  if(kind==='accept-call')return action(el,async()=>{const incoming=S.incoming;if(!incoming)return;S.incoming=null;handledInviteIds.add(incoming.callId);hideIncomingBanner();try{await calling.answer(incoming)}catch(error){handledInviteIds.delete(incoming.callId);throw error}});
   if(kind==='decline-call')return action(el,async()=>{const incoming=S.incoming;S.incoming=null;hideIncomingBanner();if(incoming)await api.endCall(incoming.chatId,incoming.callId,'declined')});
   if(kind==='end-call')return action(el,()=>calling.end());
   if(kind==='toggle-mic')return calling.toggleMute();
