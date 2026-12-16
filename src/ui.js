@@ -99,7 +99,7 @@ export function createUI(root,api,{demo=false}={}){
   shell=false;
   root.innerHTML=`<div class="auth-layout"><section class="auth-left"><div class="auth-top">${brand()}<span class="wordmark">crodyto<span> chats</span></span></div><div class="auth-main">
     <div class="eyebrow">A BETTER WAY TO STAY CLOSE</div><h1>Every conversation<br><span>starts here.</span></h1><p class="auth-sub">A beautiful space to connect with friends, share memories and stay in touch. Sign in with your Crodyto account.</p>
-    <div class="auth-card" id="auth-card">${authForm()}</div>${demo?'<div class="demo-tag">Interactive preview · no Firebase data is used. OTP: <strong>123456</strong></div>':''}
+    <div class="auth-card" id="auth-card">${authForm()}</div>${demo?'<div class="demo-tag">Interactive preview · sample data only. OTP: <strong>123456</strong></div>':''}
     <p class="secure-note">${ico('shield',16)} Your sign-in uses a verified identity provider.</p></div><div class="auth-footer">© Crodyto · Built for meaningful connections</div></section>
     <section class="auth-right" aria-hidden="true"><div class="hero-orb orb-a"></div><div class="hero-orb orb-b"></div><div class="hero-card hero-one">${avatar('Maya Chen')}<div><b>Maya Chen</b><p>Hey! Have you seen the new design? ✨</p></div><span class="hero-time">09:42</span></div><div class="hero-card hero-two">${avatar('Alex Morgan')}<div><b>Alex Morgan</b><p>It looks amazing! Let's catch up soon.</p></div><span class="hero-time">09:43</span></div><div class="hero-floating">${ico('check',18)} Secure · Simple · Connected</div><div class="hero-bottom"><span>YOUR PEOPLE, ONE PLACE</span><h2>Conversations that<br>feel like home.</h2></div></section></div>`;
  }
@@ -116,7 +116,7 @@ export function createUI(root,api,{demo=false}={}){
     <div class="auth-alternatives">
      ${button(register?'Already have an account? Sign in':'New here? Create an account','toggle-register','soft')}
      ${!register?button('Forgot password?','reset-password','quiet'):''}
-     <p>Or use another Firebase sign-in method</p>
+     <p>Or use another sign-in method</p>
      <button type="button" class="btn soft full" data-action="google-login">Continue with Google</button>
      <button type="button" class="btn quiet full" data-action="email-link">Send secure email sign-in link</button>
      <small>Google and Email Link require enabling those providers in Firebase Authentication. No Cloud Functions or custom domain required.</small>
@@ -376,7 +376,7 @@ export function createUI(root,api,{demo=false}={}){
    <button class="settings-row" data-action="share-invite">${ico('share')}<span><b>My invite QR code</b><small>Share your friend link</small></span>${ico('arrow',17)}</button>
     <button class="settings-row" data-action="discover-communities">${ico('users')}<span><b>Communities</b><small>Explore open groups</small></span>${ico('arrow',17)}</button>
     <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
-   <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Authentication and Realtime Database rules control access.</div></div>`;
+   <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Account authentication and database access rules control who can read them.</div></div>`;
   }
   fillAvatars(panel);
  }
@@ -392,7 +392,7 @@ export function createUI(root,api,{demo=false}={}){
   if(S.tab==='status'){drawStatusMain();return;}
   if(S.tab==='calls'){drawCallsMain();return;}
   if(!S.selected||!S.inbox[S.selected]){
-   main.innerHTML=`<div class="welcome-screen"><div class="welcome-art"><div class="welcome-circle">${ico('chat',58)}</div><span class="art-dot dot-1"></span><span class="art-dot dot-2"></span></div><span class="welcome-label">CONNECT · SHARE · BELONG</span><h2>Your next great<br>conversation awaits.</h2><p>Choose a chat to get started, or find someone new to connect with.</p>${button(`${ico('userplus',18)} Find a friend`,'find-friend','primary')}${button(`${ico('star',18)} Keep Memo`,'open-memo','soft')}<div class="welcome-foot">${ico('shield',16)} Private conversations powered by Firebase</div></div>`;
+   main.innerHTML=`<div class="welcome-screen"><div class="welcome-art"><div class="welcome-circle">${ico('chat',58)}</div><span class="art-dot dot-1"></span><span class="art-dot dot-2"></span></div><span class="welcome-label">CONNECT · SHARE · BELONG</span><h2>Your next great<br>conversation awaits.</h2><p>Choose a chat to get started, or find someone new to connect with.</p>${button(`${ico('userplus',18)} Find a friend`,'find-friend','primary')}${button(`${ico('star',18)} Keep Memo`,'open-memo','soft')}<div class="welcome-foot">${ico('shield',16)} Private conversations with account-based access controls</div></div>`;
    return;
   }
   const c=S.inbox[S.selected];const title=chatTitle(c);
