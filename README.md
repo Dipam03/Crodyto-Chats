@@ -4,6 +4,8 @@
 
 Production website: https://dipam03.github.io/Crodyto-Chats/
 
+**Live setup:** [Firebase rules publication, signed-in connection check, and two-account verification](docs/LIVE-SITE-SETUP.md). New production health checks verify the published GitHub Pages login and demo flows; they do not substitute for real Firebase account tests.
+
 ## IMPORTANT: activate correct RTDB permissions
 
 Publishing the frontend alone cannot make login, chats and status work if your live Realtime Database permissions still have writes denied. `database.rules.json` now contains least-privilege rules for profile, friend requests, chat membership, messages, status and calls. These **have not been applied automatically to your Firebase project**.
