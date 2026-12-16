@@ -75,6 +75,11 @@ try{
  await assertFails(eve.ref('usernames/charlie').set('eve'));
  await assertFails(charlie.ref('profiles/alice').update({name:'Hacked'}));
  await assertSucceeds(charlie.ref('requests/alice/charlie').set({uid:'charlie',name:'Charlie',username:'charlie',at:Date.now()}));
+ // A sender can check only their own outgoing request, never enumerate someone else's inbox.
+ await assertSucceeds(charlie.ref('requests/alice/charlie').once('value'));
+ await assertFails(eve.ref('requests/alice/charlie').once('value'));
+ await assertFails(charlie.ref('requests/alice').once('value'));
+
  await assertSucceeds(alice.ref('chats/direct2').set({kind:'direct',createdBy:'alice',createdAt:Date.now(),updatedAt:Date.now()}));
  await assertSucceeds(alice.ref('members/direct2/alice').set(true));
  await assertSucceeds(alice.ref('members/direct2/charlie').set(true));
