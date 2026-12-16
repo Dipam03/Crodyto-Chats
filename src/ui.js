@@ -144,7 +144,7 @@ export function createUI(root,api,{demo=false}={}){
    unsubs.push(api.online());
    calling=createCalling(api,S.me.uid,{onEvent:handleCallEvent});
    if(!navigator.onLine)showConnection();
-  }catch(err){showError(err);root.innerHTML=`<main class="boot-error"><h2>Could not load your account</h2>${button('Retry','reload','primary')}${button('Sign out','logout')}</main>`;}
+  }catch(err){showError(err);root.innerHTML=`<main class="boot-error"><h2>Could not load your account</h2><p>Check your Firebase Realtime Database security rules and Authentication login settings. No data was deleted.</p>${button('Retry','reload','primary')}${button('Sign out','logout')}</main>`;}
  }
  function refreshStatusSubscriptions(){
   unlisten(statusSubs);S.statusByUser={};
