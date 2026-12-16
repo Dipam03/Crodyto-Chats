@@ -7,7 +7,7 @@ BASE=os.environ.get('CRODYTO_SMOKE_URL','http://127.0.0.1:4173/?demo=1')
 with sync_playwright() as playwright:
  browser=playwright.chromium.launch(headless=True,args=['--no-sandbox'])
  try:
-  for width,height in [(811,700),(1024,768),(1365,850),(1920,1080),(2560,1440)]:
+  for width,height in [(811,700),(1024,768),(1280,600),(1365,850),(1920,1080),(2560,1440)]:
    context=browser.new_context(viewport={'width':width,'height':height},is_mobile=False)
    page=context.new_page()
    errors=[]
@@ -30,6 +30,20 @@ with sync_playwright() as playwright:
    assert layout['chatDisplay']!='none',(width,layout)
    assert layout['pageWidth']<=width+1,(width,layout)
    expect(page.locator('[data-action="toggle-fullscreen"]')).to_be_visible()
+   # Actual browser fullscreen is available by a user click, with an explicit Exit state.
+   if width==1365:
+    page.locator('[data-action="toggle-fullscreen"]').click()
+    expect(page.locator('[data-action="toggle-fullscreen"]')).to_have_attribute('aria-pressed','true',timeout=5000)
+    page.locator('[data-action="toggle-fullscreen"]').click()
+    expect(page.locator('[data-action="toggle-fullscreen"]')).to_have_attribute('aria-pressed','false',timeout=5000)
+   if height<=600:
+    page.locator('[data-tab="home"]:visible').first.click()
+    expect(page.locator('.line-home-feature-grid')).to_be_visible()
+    assert page.evaluate("""() => {
+       const main=document.querySelector('.conversation');
+       const grid=document.querySelector('.line-home-feature-grid');
+       return getComputedStyle(main).overflowY==='auto' && grid.getBoundingClientRect().width > 300;
+     }"""),'Home dashboard should be scrollable on short laptop screens'
    # Theme applies to every desktop pane, not only the sidebar.
    initial=page.evaluate("""() => ({
      rail:getComputedStyle(document.querySelector('.rail')).backgroundImage,
