@@ -48,6 +48,8 @@ with sync_playwright() as p:
    expect(page.locator('[data-extra="export-chat"]')).to_be_visible()
    page.locator('[data-extra="close"]').click()
    page.locator('.dialog [data-action="close-modal"]').first.click()
+   if width<=560:
+    page.locator('[data-action="back"]:visible').first.click()
    page.locator('[data-tab="home"]:visible').first.click()
    page.locator('.line-shortcuts [data-action="discover-communities"]').click()
    page.locator('[data-extras-form="community"] [name="name"]').fill('Crodyto Creators')
