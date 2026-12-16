@@ -9,6 +9,7 @@ import {getDatabase,ref,get,set,update,remove,push,onValue,query,limitToLast,
  onDisconnect,serverTimestamp,runTransaction} from 'firebase/database';
 import {isAllowedMedia,fileType,normalizeUsername,validUsername} from '../lib/utils.js';
 import {normalizeStatusPrivacy,statusAudience} from '../lib/status-privacy.js';
+import {rankFriendsOfFriends} from '../lib/friend-suggestions.js';
 
 export const firebaseConfig={
  apiKey:'AIzaSyBTEiOVKMQ_Jn8wikHRSsDm2hrG0zKh4r8',
@@ -188,25 +189,42 @@ export async function createService(){
   },
   setDiscovery:async enabled=>{
    const connected=await friends();
-   const publicConnections=enabled?Object.fromEntries(Object.keys(connected).slice(0,50).map(x=>[x,true])):{};
+   const publicConnections=enabled?Object.fromEntries(Object.keys(connected).slice(0,60).map(x=>[x,true])):{};
    await update(at('profiles',mine()),{discoverable:!!enabled,publicConnections});
    return {discoverable:!!enabled};
   },
+  // Keep opted-in connection snapshots fresh when accepted friends change.
+  // Other users' private friend lists are never read.
+  syncDiscoveryConnections:async()=>{
+   const profile=await read('profiles',mine());
+   if(profile?.discoverable!==true)return {synced:false};
+   const connected=Object.keys(await friends()).slice(0,60);
+   const current=Object.keys(cleanObject(profile.publicConnections)).filter(id=>profile.publicConnections[id]===true);
+   if(connected.length===current.length&&connected.every(id=>current.includes(id)))return {synced:false};
+   await update(at('profiles',mine()),{publicConnections:Object.fromEntries(connected.map(id=>[id,true]))});
+   return {synced:true};
+  },
   getFriendSuggestions:async()=>{
-   const all=await friends(),seen=new Set([mine(),...Object.keys(all)]),ranking=new Map();
-   for(const peer of Object.keys(all).slice(0,25)){
-    const p=await read('profiles',peer);
-    if(!p?.discoverable)continue;
-    for(const id of Object.keys(cleanObject(p.publicConnections)).slice(0,40)){
-     if(!seen.has(id))ranking.set(id,(ranking.get(id)||0)+1);
+   const connected=Object.keys(await friends()).slice(0,60);
+   const [blocked,requests]=await Promise.all([read('blocked',mine()),read('requests',mine())]);
+   const profiles={};
+   await Promise.all(connected.map(async id=>{
+    try{profiles[id]=await read('profiles',id)}catch(error){console.warn('Mutual friend not readable:',error?.code||error?.message)}
+   }));
+   const candidates=rankFriendsOfFriends(mine(),connected,profiles,Object.keys(cleanObject(blocked)),60);
+   const results=await Promise.all(candidates.map(async ({uid,mutualCount})=>{
+    try{
+     const profile=await read('profiles',uid);
+     if(profile?.discoverable!==true||!profile?.username||!profile?.name)return null;
+     const state=requests?.[uid]?'incoming':(await service.getFriendRequestState(uid)).status;
+     if(state==='friends')return null;
+     return {uid,name:profile.name,username:profile.username,avatarPath:profile.avatarPath||'',mutualCount,requestState:state};
+    }catch(error){
+     console.warn('Suggestion omitted:',error?.code||error?.message);
+     return null;
     }
-   }
-   const results=[];
-   for(const [id,count] of [...ranking.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12)){
-    const p=await read('profiles',id);
-    if(p?.discoverable&&!await isBlocked(id))results.push({uid:id,name:p.name,username:p.username,mutualCount:count});
-   }
-   return results;
+   }));
+   return results.filter(Boolean).slice(0,12);
   },
   getStatusPrivacy:privacy,
   saveStatusPrivacy:async changes=>{
