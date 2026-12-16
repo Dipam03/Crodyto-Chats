@@ -203,6 +203,13 @@ try{
  await assertFails(eve.ref('crodytoMedia/photo1').once('value'));
  const call={chatId:'direct2',caller:'charlie',callee:'alice',type:'audio',status:'ringing',offer:'test-sdp',at:Date.now(),expiresAt:Date.now()+80000};
  await assertSucceeds(charlie.ref('calls/direct2/call1').set(call));
+ await assertFails(charlie.ref('calls/direct2/fake-call').set({
+  ...call,type:'fake-call',at:Date.now(),expiresAt:Date.now()+90000
+ }));
+ await assertFails(charlie.ref('userCalls/alice/spoof-alert').set({
+  chatId:'direct2',callId:'spoof-alert',caller:'charlie',callee:'alice',
+  type:'audio',status:'ringing',expiresAt:Date.now()+90000
+ }));
  await assertSucceeds(charlie.ref('userCalls/alice/call1').set({chatId:'direct2',callId:'call1',caller:'charlie',callee:'alice',type:'audio',status:'ringing',expiresAt:call.expiresAt}));
  await assertSucceeds(alice.ref('calls/direct2/call1/deliveredAt').set(Date.now()));
  await assertSucceeds(alice.ref('calls/direct2/call1').update({answer:'test-answer',status:'answered'}));
