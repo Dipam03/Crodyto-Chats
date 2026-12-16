@@ -66,6 +66,15 @@ try{
  await assertSucceeds(bob.ref('stories/alice/private1').once('value'));
  await assertFails(bob.ref('profiles/alice').update({name:'Hacked'}));
  await assertFails(anon.ref('usernames/newhandle').set('eve'));
+ // Authenticated users cannot forge discovery links to strangers.
+ await assertSucceeds(alice.ref('profiles/alice/discoverable').set(true));
+ await assertSucceeds(alice.ref('profiles/alice/publicConnections/bob').set(true));
+ await assertFails(alice.ref('profiles/alice/publicConnections/eve').set(true));
+ await assertFails(alice.ref('profiles/alice/publicConnections/bob').set(false));
+ await assertFails(alice.ref('profiles/alice/publicConnections').set('fake public connection list'));
+ await assertFails(bob.ref('profiles/alice/publicConnections/eve').set(true));
+ await assertFails(alice.ref('profiles/alice/discoverable').set('true'));
+ await assertSucceeds(alice.ref('profiles/alice/publicConnections/bob').remove());
  // Status reactions are private to the owner and the individual liker.
  await assertSucceeds(alice.ref('statusLikes/alice').once('value'));
  await assertSucceeds(alice.ref('statusComments/alice').once('value'));
