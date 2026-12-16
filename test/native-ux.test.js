@@ -25,3 +25,9 @@ test('image and video previews open fullscreen and preserve the original convers
  assert.match(ui,/function leaveChat\(/);
  assert.match(css,/\.image-viewer-content video/);
 });
+
+test('reopening the selected chat does not trigger new loading or leave stale typing',()=>{
+ const ui=read('src/ui.js');
+ assert.match(ui,/if\(!changedChat\)\{root\.querySelector\('\.app-shell'\)\?\.classList\.add\('mobile-chat'\);return;\}/);
+ assert.match(ui,/api\.setTyping\(previousChat,false\)/);
+});
