@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import {isAllowedMedia,fileType,normalizeUsername,validUsername} from '../lib/utils.js';
 import {toMs,toProfile,toRoom,toMessage,requestId,mediaAllowed} from './firestore-model.js';
+import {normalizeStatusPrivacy,statusAudience} from '../lib/status-privacy.js';
 
 export const firebaseConfig = {
  apiKey:'AIzaSyBTEiOVKMQ_Jn8wikHRSsDm2hrG0zKh4r8',
@@ -68,16 +69,16 @@ export async function createService(){
  };
  const friendsOf=async()=>Object.keys(await getRelations());
  const needFriends=async targets=>{const known=await friendsOf();if(targets.some(x=>!known.includes(x)))fail('Only accepted friends can be invited.');};
- const upload=async(file,purpose,chatId='',onProgress=()=>{})=>{
+ const upload=async(file,purpose,chatId='',onProgress=()=>{},audienceOverride=null)=>{
   if(!isAllowedMedia(file))fail('Unsupported media. Choose an image, audio or video file.');
   const clean=await shrinkImage(file);
   if(clean.size>SIZE_LIMIT)fail('On the Spark free plan, files must be under 440 KB. Photos are automatically compressed; large videos need external media storage.');
   const data=await encodeFile(clean);if(data.length>650000)fail('File exceeds the safe Firestore attachment limit.');
   const owner=uid(),kind=fileType(clean.type);onProgress(20);
-  const allowedTo=purpose==='status'?await friendsOf():[];
+  const allowedTo=purpose==='status'?(audienceOverride??await friendsOf()):[];
   const ref=doc(collection(db,'crodytoMedia'));
   await setDoc(ref,{owner,purpose,chatId,allowedTo,mime:clean.type,kind,size:clean.size,data,at:Date.now()});
-  onProgress(100);return {path:ref.id,type:kind,fileName:file.name,mime:clean.type,size:clean.size};
+  onProgress(100);const fileName=kind==='image'&&clean.type==='image/jpeg'&&!/\.jpe?g$/i.test(file.name)?file.name.replace(/\.[^.]+$/,'')+'.jpg':file.name;return {path:ref.id,type:kind,fileName,mime:clean.type,size:clean.size};
  };
  let notificationsEnabled=false;
  return {
@@ -254,11 +255,68 @@ export async function createService(){
   },
   markRead:async chatId=>{await updateDoc(room(chatId),{[`readReceipts.${uid()}`]:Date.now()})},
   setTyping:async(chatId,active)=>{await updateDoc(room(chatId),{[`typingAt.${uid()}`]:active?Date.now():0})},
+  getStatusPrivacy:async()=>{
+   const snapshot=await getDoc(doc(db,'crodytoPrivacy',uid()));
+   return normalizeStatusPrivacy(snapshot.exists()?snapshot.data():{});
+  },
+  saveStatusPrivacy:async changes=>{
+   const friends=new Set(await friendsOf()),settings=normalizeStatusPrivacy(changes);
+   if(settings.closeFriends.some(id=>!friends.has(id))||settings.selectedFriends.some(id=>!friends.has(id)))
+    fail('Only accepted friends can be selected.');
+   await setDoc(doc(db,'crodytoPrivacy',uid()),settings);
+   return settings;
+  },
   createStatus:async data=>{
-   const me=uid(),text=String(data.text||'').trim();if(!text&&!data.path)fail('Write something or choose an attachment.');if(text.length>550)fail('Status is too long.');
-   const visibleTo=await friendsOf(),ref=doc(collection(db,'crodytoStatuses',me,'items'));
+   const me=uid(),text=String(data.text||'').trim();
+   if(!text&&!data.path)fail('Write something or choose an attachment.');
+   if(text.length>550)fail('Status is too long.');
+   const snapshot=await getDoc(doc(db,'crodytoPrivacy',me));
+   const privacy=normalizeStatusPrivacy(snapshot.exists()?snapshot.data():{});
+   const visibleTo=statusAudience(await friendsOf(),privacy);
+   if(!visibleTo.length)fail('No viewers selected. Add close friends or choose All friends.');
+   const ref=doc(collection(db,'crodytoStatuses',me,'items'));
    await setDoc(ref,{owner:me,type:data.type||'text',text,path:data.path||'',mime:data.mime||'',visibleTo,
-    at:Date.now(),expiresAt:Date.now()+86400000});return {statusId:ref.id};
+    audience:privacy.audience,allowReshare:privacy.audience==='friends'&&data.allowReshare===true,
+    at:Date.now(),expiresAt:Date.now()+86400000});
+   return {statusId:ref.id};
+  },
+  likeStatus:async(owner,statusId)=>{
+   const ref=doc(db,'crodytoStatuses',owner,'items',statusId,'likes',uid()),snap=await getDoc(ref);
+   if(snap.exists()){await deleteDoc(ref);return {liked:false};}
+   await setDoc(ref,{uid:uid(),at:Date.now()});return {liked:true};
+  },
+  commentStatus:async(owner,statusId,text)=>{
+   const value=String(text||'').trim();
+   if(!value||value.length>350)fail('Write a comment of 1–350 characters.');
+   const ref=doc(collection(db,'crodytoStatuses',owner,'items',statusId,'comments'));
+   await setDoc(ref,{author:uid(),text:value,at:Date.now()});
+   return {commentId:ref.id};
+  },
+  getStatusEngagement:async(owner,statusId)=>{
+   const base=['crodytoStatuses',owner,'items',statusId];
+   const [likes,comments]=await Promise.all([
+    getDocs(query(collection(db,...base,'likes'),limit(250))),
+    getDocs(query(collection(db,...base,'comments'),orderBy('at','asc'),limit(100)))
+   ]);
+   return {likes:likes.docs.map(d=>({uid:d.id,...d.data()})),
+    comments:comments.docs.map(d=>({id:d.id,...d.data()}))};
+  },
+  reshareStatus:async(owner,statusId)=>{
+   if(owner===uid())fail('Use Add status to share your own update.');
+   const original=await getDoc(doc(db,'crodytoStatuses',owner,'items',statusId));
+   if(!original.exists())fail('Status not available.');
+   const post=original.data();
+   if(post.allowReshare!==true||post.audience!=='friends'||post.expiresAt<=Date.now()||
+    !Array.isArray(post.visibleTo)||!post.visibleTo.includes(uid()))fail('This status cannot be reshared.');
+   const prefs=await getDoc(doc(db,'crodytoPrivacy',uid()));
+   const audience=statusAudience(await friendsOf(),prefs.exists()?prefs.data():{});
+   const visibleTo=audience.filter(id=>post.visibleTo.includes(id));
+   if(!visibleTo.length)fail('Your selected audience cannot view the original status.');
+   const ref=doc(collection(db,'crodytoStatuses',uid(),'items'));
+   await setDoc(ref,{owner:uid(),type:post.type,text:post.text||'',path:post.path||'',mime:post.mime||'',
+    visibleTo,audience:'reshared',allowReshare:false,resharedFromOwner:owner,resharedFromStatus:statusId,
+    at:Date.now(),expiresAt:Math.min(Date.now()+86400000,post.expiresAt)});
+   return {statusId:ref.id};
   },
   viewStatus:async(owner,statusId)=>{
    const me=uid();if(owner===me)return {ok:true};
@@ -274,7 +332,7 @@ export async function createService(){
   watchStatusViews:cb=>observe(collection(db,'crodytoStatusViews',uid(),'seen'),cb,s=>{
    const map={};for(const d of s.docs){const item=d.data();if(!map[item.statusId])map[item.statusId]={};map[item.statusId][item.viewer]=item.at}return map;
   }),
-  uploadStatus:(file,onProgress)=>upload(file,'status','',onProgress),
+  uploadStatus:async(file,onProgress)=>{const snap=await getDoc(doc(db,'crodytoPrivacy',uid()));const audience=statusAudience(await friendsOf(),snap.exists()?snap.data():{});return upload(file,'status','',onProgress,audience);},
   uploadMedia:(chatId,file,onProgress)=>upload(file,'chat',chatId,onProgress),
   uploadAvatar:async file=>(await upload(file,'avatar','',()=>{})).path,
   getMediaUrl:async path=>{
