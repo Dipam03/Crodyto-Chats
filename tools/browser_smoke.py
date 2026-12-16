@@ -20,8 +20,11 @@ with sync_playwright() as p:
    expect(page.locator('.app-shell')).to_be_visible(timeout=12000)
    # Demo launches with a sample account already signed in.
    page.locator('[data-tab="status"]:visible').first.click()
-   expect(page.get_by_text('Share the little moments.')).to_be_visible()
-   page.locator('[data-action="create-status"]').first.click()
+   if mobile:
+    expect(page.get_by_role('heading',name='Status')).to_be_visible()
+   else:
+    expect(page.get_by_text('Share the little moments.')).to_be_visible()
+   page.locator('[data-action="create-status"]:visible').first.click()
    page.locator('#status-text').fill('Crodyto status browser smoke')
    page.locator('form[data-form="create-status"] button[type="submit"]').click()
    page.locator('[data-tab="chats"]:visible').first.click()
