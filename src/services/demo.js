@@ -104,9 +104,45 @@ export async function createService(){
    notify('stories:me');return {statusId:id,viewerCount:visibleTo.length,privateOnly:visibleTo.length===0,fanoutWarning:false};
   }),
   viewStatus:(owner,id)=>promise(()=>{(statusViews[id]??={}).me=Date.now();notify('status-views');return {ok:true}}),
-  getStatusEngagement:(owner,id)=>promise(()=>{const x=getInteraction(owner,id);return {likes:[...x.likes],comments:[...x.comments]}}),
-  likeStatus:(owner,id)=>promise(()=>{const x=getInteraction(owner,id),index=x.likes.findIndex(l=>l.uid==='me');if(index>=0)x.likes.splice(index,1);else x.likes.push({uid:'me',at:Date.now()});return {liked:index<0}}),
-  commentStatus:(owner,id,text)=>promise(()=>{const x=getInteraction(owner,id);x.comments.push({id:'comment'+Date.now(),author:'me',text:String(text).trim(),at:Date.now()});return {ok:true}}),
+  getStatusEngagement:(owner,id)=>promise(()=>{
+   const x=getInteraction(owner,id);return {likes:[...x.likes],comments:owner==='me'?[...x.comments]:[]};
+  }),
+  likeStatus:(owner,id)=>promise(()=>{
+   const x=getInteraction(owner,id),index=x.likes.findIndex(l=>l.uid==='me');
+   if(index>=0)x.likes.splice(index,1);else x.likes.push({uid:'me',at:Date.now()});
+   if(owner==='me')notify('status-activity');
+   return {liked:index<0};
+  }),
+  commentStatus:(owner,id,text)=>promise(()=>{
+   const reply=String(text).trim();
+   if(!reply||reply.length>350)throw Error('Reply must contain 1–350 characters.');
+   const at=Date.now(),id2='comment'+at+Math.random().toString(36).slice(2);
+   const x=getInteraction(owner,id),item={id:id2,author:'me',text:reply,at};
+   if(owner==='me'){x.comments.push(item);notify('status-activity');return {commentId:id2,privateOnly:true};}
+   const friend=friends[owner],chatId=friend?.chatId;
+   if(!chatId)throw Error('Accept this friend before replying to their status.');
+   const status=stories[owner]?.[id];
+   if(!status||status.expiresAt<at||!status.visibleTo?.includes('me'))throw Error('Status unavailable.');
+   const messageId='reply'+at+Math.random().toString(36).slice(2);
+   const preview=status.text?.slice(0,110)||'Shared status';
+   messages[chatId]??=[];
+   messages[chatId].push({id:messageId,sender:'me',type:'text',text:reply,at,statusReply:{owner,statusId:id,preview}});
+   x.comments.push({...item,chatId,messageId});
+   chats[chatId].lastText='↪ Status reply: '+reply.slice(0,91);
+   chats[chatId].lastSender='me';chats[chatId].updatedAt=at;
+   notify('messages:'+chatId);notify('inbox');
+   return {commentId:id2,messageId,chatId,deliveredToChat:true};
+  }),
+  watchStatusActivity:cb=>watch('status-activity',cb,()=>{
+   const likes={},comments={};
+   for(const [key,item] of Object.entries(interactions)){
+    if(!key.startsWith('me:'))continue;
+    const id=key.slice(3);
+    likes[id]=Object.fromEntries(item.likes.map(person=>[person.uid,person]));
+    comments[id]=Object.fromEntries(item.comments.map(comment=>[comment.id,comment]));
+   }
+   return {likes,comments};
+  }),
   reshareStatus:(owner,id)=>promise(()=>{
    const source=stories[owner]?.[id];if(!source||source.allowReshare!==true||source.audience!=='friends')throw Error('This status cannot be reshared.');
    const newId='reshare'+Date.now(),list=statusPrivacy.audience==='close'?statusPrivacy.closeFriends:statusPrivacy.audience==='selected'?statusPrivacy.selectedFriends:Object.keys(friends);
