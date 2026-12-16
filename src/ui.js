@@ -739,7 +739,7 @@ export function createUI(root,api,{demo=false}={}){
     const {owner,statusId}=S.modal;await api.commentStatus(owner,statusId,values.get('text'));
     await refreshStatusSocial(owner,statusId);showModal('status-comments',{owner,statusId});toast('Comment posted');
    }
-   if(type==='send-message')await sendText(form);
+   if(type==='send-message')await sendComposer(form);
    if(type==='find-user'){
      const handle=normalizeUsername(values.get('username'));
      S.found=null;S.foundStatus='none';
@@ -913,6 +913,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='remove-friend')return action(el,async()=>{if(!confirm('Remove this friend? Your conversation will disappear from both chat lists.'))return;await api.removeFriend(uid);showModal(null);S.selected=null;drawMain();toast('Friend removed')});
   if(kind==='block-user')return action(el,async()=>{if(!confirm('Block this user? Your direct chat will be removed.'))return;await api.blockUser(uid,true);showModal(null);S.selected=null;drawMain();toast('User blocked')});
   if(kind==='report-user')return showModal('report',{uid});
+  if(kind==='cancel-pending-media'){if(!S.uploading)clearPendingMedia();return;}
   if(kind==='attach')return $('media-file')?.click();
   if(kind==='emoji'){$('sticker-tray').hidden=true;$('emoji-tray').hidden=!$('emoji-tray').hidden;return}
   if(kind==='stickers'){$('emoji-tray').hidden=true;$('sticker-tray').hidden=!$('sticker-tray').hidden;return}
@@ -944,12 +945,12 @@ export function createUI(root,api,{demo=false}={}){
   if(event.target.id==='message-input'&&S.selected){event.target.style.height='auto';event.target.style.height=Math.min(event.target.scrollHeight,148)+'px';clearTimeout(typingTimeout);api.setTyping(S.selected,true).catch(()=>{});typingTimeout=setTimeout(()=>api.setTyping(S.selected,false).catch(()=>{}),2200)}
  });
  root.addEventListener('keydown',event=>{
-  if(event.target.id==='message-input'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form')?.requestSubmit();}
+  if(event.target.id==='message-input'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&!window.matchMedia('(pointer:coarse)').matches){event.preventDefault();$('message-form')?.requestSubmit();}
   if(event.key==='Escape'&&extras.isOpen()){extras.close();return}
   if(event.key==='Escape'&&S.modal)closeOverlay();
  });
  root.addEventListener('change',event=>{
-  if(event.target.id==='media-file'){const file=event.target.files?.[0];if(file)uploadFile(file).catch(showError)}
+  if(event.target.id==='media-file'){const file=event.target.files?.[0];if(file)selectPendingMedia(file)}
   if(event.target.id==='avatar-file'){const file=event.target.files?.[0];if(!file)return;if(!/^image\/(jpeg|png|webp|gif)$/.test(file.type)||file.size>5*1048576){toast('Select an image under 5 MB.','error');return}S.pendingAvatar=file;toast(`Selected ${file.name}. Save profile to upload.`)}
  });
  window.addEventListener('visibilitychange',()=>{
