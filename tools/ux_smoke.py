@@ -21,6 +21,16 @@ with sync_playwright() as p:
    assert dims['page']<=dims['viewport']+1,f'Horizontal page overflow at {width}: {dims}'
    nav=page.locator('.mobile-nav' if width<560 else '.rail-nav')
    assert nav.locator('.rail-item').count()==3, 'Primary nav should have Home, Status and Calls only'
+   fab=page.locator('#home-add-friend')
+   expect(fab).to_be_visible(timeout=5000)
+   fab.click()
+   expect(page.locator('.mutual-suggestions')).to_be_visible()
+   expect(page.locator('.mutual-suggestion-row').first).to_be_visible(timeout=6000)
+   page.locator('.mutual-suggestion-row [data-action="suggest-request"]').first.click()
+   expect(page.locator('.mutual-suggestion-row [data-action="suggest-withdraw"]').first).to_be_visible(timeout=6000)
+   page.locator('.mutual-suggestion-row [data-action="suggest-withdraw"]').first.click()
+   expect(page.locator('.mutual-suggestion-row [data-action="suggest-request"]').first).to_be_visible(timeout=6000)
+   page.locator('#modal-host [data-action="close-modal"]').first.click()
    page.locator('[data-action="account-menu"]:visible').first.click()
    expect(page.locator('[data-tab="friends"]:visible').first).to_be_visible()
    page.locator('[data-tab="friends"]:visible').first.click()
@@ -43,7 +53,7 @@ with sync_playwright() as p:
    page.go_back(wait_until='domcontentloaded')
    expect(page.locator('.image-viewer-dialog')).to_have_count(0,timeout=4000)
    assert not errors,f'Uncaught JS error at {width}: {errors}'
-   print('PASS UX',width,'no horizontal overflow, three-tab navigation, friend suggestions, photo viewer and back')
+   print('PASS UX',width,'no horizontal overflow, three-tab navigation, home FAB, mutual suggestions, request/withdraw and photo viewer')
    context.close()
  finally:
   browser.close()
