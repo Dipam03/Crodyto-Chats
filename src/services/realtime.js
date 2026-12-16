@@ -244,6 +244,17 @@ export async function createService(){
    const text=asText(reason).trim();if(text.length<10||text.length>500)fail('Describe the issue in 10–500 characters.');
    await set(push(at('reports')),{by:mine(),about:peer,reason:text,at:Date.now()});return {ok:true};
   },
+  // Private self-chat, similar to a personal saved-messages space.
+  openMemo:async()=>{
+   const user=mine(),chatId='memo_'+user,now=Date.now();
+   const current=await read('chats',chatId);
+   if(!current)await set(at('chats',chatId),{kind:'memo',title:'Keep Memo',createdBy:user,createdAt:now,updatedAt:now});
+   if(!await read('members',chatId,user))await set(at('members',chatId,user),true);
+   if(!await read('userChats',user,chatId))await set(at('userChats',user,chatId),{
+    chatId,kind:'memo',title:'Keep Memo',lastText:'A private space for your notes',updatedAt:now,lastReadAt:now
+   });
+   return {chatId};
+  },
   createGroup:async(title,others)=>{
    const name=asText(title).trim(),unique=[...new Set(others)].filter(id=>id!==mine());
    if(name.length<2||name.length>60||unique.length<1||unique.length>29)fail('Choose a group name and up to 29 friends.');
@@ -290,14 +301,15 @@ export async function createService(){
   },
   sendMessage:async(chatId,data)=>{
    const people=await recipients(chatId),type=data.type||'text',text=asText(data.text).trim(),now=Date.now();
-   if(!['text','image','video','audio'].includes(type))fail('Unsupported message type.');
+   if(!['text','image','video','audio','sticker'].includes(type))fail('Unsupported message type.');
+   if(type==='sticker'&&(!text||text.length>20))fail('Choose a sticker from the sticker tray.');
    if(type==='text'&&(!text||text.length>4000))fail('Message must contain 1–4000 characters.');
    if(type!=='text'&&!data.path)fail('Attachment not found.');
    const message={sender:mine(),type,text:type==='text'?text:'',at:now,
     ...(type==='text'?{}:{path:data.path,mime:data.mime||'',fileName:data.fileName||'',size:data.size||0})};
    const item=push(at('messages',chatId)),key=item.key;
    await set(item,message);
-   const preview=type==='text'?text.slice(0,110):'Shared '+type;
+   const preview=type==='text'?text.slice(0,110):type==='sticker'?'Sticker '+text:'Shared '+type;
    const updates={['chats/'+chatId+'/updatedAt']:now};
    for(const id of people){
     updates['userChats/'+id+'/'+chatId+'/lastText']=preview;
