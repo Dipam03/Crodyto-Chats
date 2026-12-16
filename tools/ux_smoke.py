@@ -30,7 +30,7 @@ with sync_playwright() as p:
    expect(page.locator('.mutual-suggestion-row [data-action="suggest-withdraw"]').first).to_be_visible(timeout=6000)
    page.locator('.mutual-suggestion-row [data-action="suggest-withdraw"]').first.click()
    expect(page.locator('.mutual-suggestion-row [data-action="suggest-request"]').first).to_be_visible(timeout=6000)
-   page.locator('#modal-host [data-action="close-modal"]').first.click()
+   page.locator('#modal-host .dialog-close').click()
    page.locator('[data-action="account-menu"]:visible').first.click()
    expect(page.locator('[data-tab="friends"]:visible').first).to_be_visible()
    page.locator('[data-tab="friends"]:visible').first.click()
