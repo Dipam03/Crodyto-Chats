@@ -23,7 +23,6 @@ export const firebaseConfig={
 // RTDB is not a substitute for a production media CDN.
 const MEDIA_LIMIT=245*1024;
 const fail=msg=>{throw Error(msg)};
-const pair=(a,b)=>[a,b].sort().map(x=>x.length+'x'+x).join('_');
 const cleanObject=v=>v&&typeof v==='object'?v:{};
 const safeList=v=>Object.keys(cleanObject(v)).filter(x=>v[x]);
 const emailOK=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
@@ -258,12 +257,12 @@ export async function createService(){
    return {status:'sent'};
   },
   respondFriendRequest:async(sender,accept)=>{
-   const recipient=mine(),chatId='dm_'+pair(recipient,sender);
+   const recipient=mine();
    let phase='read incoming request';
    try{
     const request=await read('requests',recipient,sender);
     if(!request){
-     // Repeated taps/devices can see a request already accepted successfully.
+     // Idempotent retry after another device accepted the request.
      const linked=(await friends())[sender];
      if(linked?.chatId)return {ok:true,chatId:linked.chatId,alreadyFriends:true};
      fail('This request is no longer pending. Refresh the Requests tab.');
@@ -275,20 +274,19 @@ export async function createService(){
     }
     phase='check blocked users';
     if(await isBlocked(sender))fail('Unblock this user before accepting.');
+    phase='check existing friendship';
+    const linked=await read('friends',recipient,sender);
+    if(linked?.chatId){
+     // Repair an obsolete incoming request without creating a duplicate DM.
+     await remove(at('requests',recipient,sender));
+     return {ok:true,chatId:linked.chatId,alreadyFriends:true};
+    }
     const now=Date.now();
     phase='create direct conversation';
-    // Reading chats/<id> before membership is forbidden, but our own index is readable.
-    const ownIndex=await read('userChats',recipient,chatId);
-    if(!ownIndex){
-     try{
-      await set(at('chats',chatId),{kind:'direct',createdBy:recipient,createdAt:now,title:'',updatedAt:now});
-     }catch(error){
-      // Earlier partial accept can leave a chat without a completed friend list.
-      // Never overwrite an existing chat or bypass its access checks.
-      const existing=await read('chats',chatId).catch(()=>null);
-      if(existing?.kind!=='direct'||existing.createdBy!==recipient)throw error;
-     }
-    }
+    // A predictable room ID can be pre-created by someone else. The Firebase
+    // push key keeps new direct rooms collision-resistant and unguessable.
+    const chatId='dm_'+push(at('chats')).key;
+    await set(at('chats',chatId),{kind:'direct',createdBy:recipient,createdAt:now,title:'',updatedAt:now});
     phase='grant chat membership';
     await update(ref(db),{
      ['members/'+chatId+'/'+recipient]:true,
