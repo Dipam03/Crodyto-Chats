@@ -391,11 +391,12 @@ export async function createService(){
    if(type==='sticker'&&(!text||text.length>20))fail('Choose a sticker from the sticker tray.');
    if(type==='text'&&(!text||text.length>4000))fail('Message must contain 1–4000 characters.');
    if(['image','video','audio'].includes(type)&&!data.path)fail('Attachment not found.');
-   const message={sender:mine(),type,text:(type==='text'||type==='sticker')?text:'',at:now,
+   if(text.length>4000)fail('Media caption cannot exceed 4000 characters.');
+   const message={sender:mine(),type,text,at:now,
     ...(['image','video','audio'].includes(type)?{path:data.path,mime:data.mime||'',fileName:data.fileName||'',size:data.size||0}:{})};
    const item=push(at('messages',chatId)),key=item.key;
    await set(item,message);
-   const preview=type==='text'?text.slice(0,110):type==='sticker'?'Sticker '+text:'Shared '+type;
+   const preview=type==='text'?text.slice(0,110):type==='sticker'?'Sticker '+text:text?text.slice(0,110):'Shared '+type;
    const updates={['chats/'+chatId+'/updatedAt']:now};
    for(const id of people){
     updates['userChats/'+id+'/'+chatId+'/lastText']=preview;
