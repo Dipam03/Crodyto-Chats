@@ -39,6 +39,29 @@ with sync_playwright() as p:
    page.locator('[data-action="view-status"][data-uid="me"]:visible').first.click()
    expect(page.locator('.status-social [data-action="status-like"]')).to_be_visible()
    page.locator('.status-social [data-action="status-like"]').click()
+   # WhatsApp-style owner-only Status Activity opens from below the status.
+   own_pull=page.locator('.status-pullup').first
+   handle=own_pull.locator('.status-pullup-handle')
+   expect(handle).to_be_visible()
+   expect(handle).to_have_attribute('aria-expanded','false')
+   handle.click()
+   expect(handle).to_have_attribute('aria-expanded','true')
+   expect(own_pull.locator('.status-pullup-content')).to_be_visible()
+   expect(own_pull.locator('.status-pullup-section',has_text='Viewed by')).to_be_visible()
+   expect(own_pull.locator('.status-pullup-counts')).to_contain_text('likes')
+   handle.click()
+   expect(own_pull.locator('.status-pullup-content')).to_be_hidden()
+   # A real vertical touch gesture over the handle must open it, not only a click.
+   handle.evaluate("""el => {
+     const touchAt = y => new Touch({identifier:0,target:el,clientX:70,clientY:y});
+     const a=touchAt(520),b=touchAt(415);
+     el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[a],targetTouches:[a],changedTouches:[a]}));
+     el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],targetTouches:[],changedTouches:[b]}));
+   }""")
+   expect(handle).to_have_attribute('aria-expanded','true')
+   expect(own_pull.locator('.status-pullup-content')).to_be_visible()
+   handle.click()
+   expect(own_pull.locator('.status-pullup-content')).to_be_hidden()
    expect(page.locator('.status-social .liked')).to_be_visible()
    page.locator('[data-action="status-likes"]:visible').first.click()
    expect(page.get_by_role('heading',name='Who liked my status')).to_be_visible()
@@ -58,6 +81,7 @@ with sync_playwright() as p:
    page.locator('.dialog [data-action="close-modal"]').first.click()
    # Replying to a friend's status goes to the normal DM, with a status quote.
    page.locator('[data-action="view-status"][data-uid="maya"]:visible').first.click()
+   expect(page.locator('.status-pullup')).to_have_count(0)  # friends cannot see private activity
    page.locator('.status-social [data-action="status-comments"]').first.click()
    expect(page.get_by_text('Your reply goes to this friend')).to_be_visible()
    page.locator('#status-comment-text').fill('A private Maya status reply')
