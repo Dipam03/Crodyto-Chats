@@ -1,0 +1,41 @@
+name: Publish Crodyto Realtime Database rules (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      backup_confirmed:
+        description: "Type BACKED_UP after exporting current production RTDB rules"
+        required: true
+        type: string
+      project_confirmed:
+        description: "Type crodytolaunchingsoon to confirm target Firebase project"
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: firebase-rtdb-production-rules
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: ${{ inputs.backup_confirmed == 'BACKED_UP' && inputs.project_confirmed == 'crodytolaunchingsoon' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate RTDB rules syntax
+        run: node -e "const f=require('./database.rules.json');if(!f.rules||!f.rules.requests||!f.rules.friends)process.exit(1);console.log('RTDB rules structure OK')"
+      - name: Authenticate with minimal-privilege Google Cloud identity
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.FIREBASE_WIF_PROVIDER }}
+          service_account: ${{ secrets.FIREBASE_WIF_SERVICE_ACCOUNT }}
+          project_id: crodytolaunchingsoon
+      - name: Publish ONLY Realtime Database rules (never database data)
+        run: npx --yes firebase-tools@latest deploy --only database --project crodytolaunchingsoon --non-interactive
+      - name: Confirm target
+        run: echo "Published database.rules.json to crodytolaunchingsoon. Verify with two real accounts."
