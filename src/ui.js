@@ -713,21 +713,33 @@ export function createUI(root,api,{demo=false}={}){
    if(type==='verify-otp'){const code=String(values.get('code')||'');await api.verifyOtp(S.otpEmail,code);}
    if(type==='create-profile'){await api.createProfile({name:values.get('name'),username:values.get('username')});await startSignedIn();}
    if(type==='create-status'){
-    const file=form.querySelector('#status-media')?.files?.[0];
+    const file=form.querySelector('#status-media')?.files?.[0],label=form.querySelector('#status-upload-label');
     const text=String(values.get('text')||'').trim();
     if(!file&&!text)throw Error('Write something or choose a photo/video.');
-    let media={type:'text'};
-    if(file){const label=$('status-upload-label');media=await api.uploadStatus(file,n=>{if(label)label.textContent=`Uploading ${n}%`});}
-    const allowReshare=values.get('allowReshare')==='on';
-    const created=await api.createStatus({...media,text,allowReshare});
-    if(created?.statusId){
+    if(file&&!isAllowedMedia(file))throw Error('Choose a supported photo or video (up to 25 MB).');
+    if(file?.type.startsWith('video/')&&file.size>(api.mediaLimitBytes||245*1024))
+     throw Error('This free RTDB edition supports videos under 245 KB only. Choose a shorter, smaller clip.');
+    try{
+     let media={type:'text'};
+     if(file){
+      if(label)label.textContent='Preparing your photo or video…';
+      media=await api.uploadStatus(file,n=>{if(label)label.textContent=`Uploading status · ${n}%`;});
+      if(!media?.path)throw Error('The upload did not return an attachment. Try again.');
+     }
+     if(label)label.textContent='Publishing your status…';
+     const allowReshare=values.get('allowReshare')==='on';
+     const created=await api.createStatus({...media,text,allowReshare});
+     if(!created?.statusId)throw Error('Status was not confirmed by the server. Please retry.');
      S.statusByUser[S.me.uid]??={};
      S.statusByUser[S.me.uid][created.statusId]={
       ...media,text,owner:S.me.uid,allowReshare,
       at:Date.now(),expiresAt:Date.now()+86400000
      };
+     showModal(null);setTab('status');toast('Status shared with your selected viewers');
+    }catch(err){
+     if(label?.isConnected)label.textContent='Not posted · '+parseError(err);
+     throw err;
     }
-    showModal(null);setTab('status');toast('Status shared with your selected viewers');
    }
    if(type==='status-privacy'){
     S.statusPrivacy=await api.saveStatusPrivacy({...S.statusPrivacy,audience:String(values.get('audience')||'friends'),selectedFriends:values.getAll('selectedFriend')});
@@ -966,6 +978,10 @@ export function createUI(root,api,{demo=false}={}){
   if(event.key==='Escape'&&S.modal)closeOverlay();
  });
  root.addEventListener('change',event=>{
+  if(event.target.id==='status-media'){
+   const file=event.target.files?.[0],label=$('status-upload-label');
+   if(label)label.textContent=file?`${file.name} · ${formatBytes(file.size)} · Ready to post`:'Only your selected audience can view this.';
+  }
   if(event.target.id==='media-file'){const file=event.target.files?.[0];if(file)selectPendingMedia(file)}
   if(event.target.id==='avatar-file'){const file=event.target.files?.[0];if(!file)return;if(!/^image\/(jpeg|png|webp|gif)$/.test(file.type)||file.size>5*1048576){toast('Select an image under 5 MB.','error');return}S.pendingAvatar=file;toast(`Selected ${file.name}. Save profile to upload.`)}
  });
