@@ -108,6 +108,25 @@ export async function createService(){
  let notificationsEnabled=false;
  const service={
   kind:'realtime-database',loginMode:'password',mediaLimitBytes:MEDIA_LIMIT,
+  diagnoseConnection:async()=>{
+   const uid=mine(),steps=[];
+   const probe=async(name,operation)=>{
+    try{
+     await operation();
+     steps.push({name,ok:true});
+    }catch(error){
+     steps.push({name,ok:false,reason:String(error?.code||error?.message||'Unknown Firebase error').slice(0,120)});
+    }
+   };
+   await probe('My profile',()=>read('profiles',uid));
+   await probe('My chat list',()=>read('userChats',uid));
+   await probe('My friends',()=>read('friends',uid));
+   await probe('Friend requests',()=>read('requests',uid));
+   // User-initiated test only: touch this account's own presence.
+   await probe('Database writes',()=>set(at('presence',uid),{state:'online',at:serverTimestamp()}));
+   return {projectId:firebaseConfig.projectId,databaseURL:firebaseConfig.databaseURL,
+    healthy:steps.every(x=>x.ok),steps};
+  },
   authChanged:cb=>onAuthStateChanged(auth,cb),
   signInPassword:(email,password)=>signInWithEmailAndPassword(auth,email,password),
   signInGoogle:()=>signInWithPopup(auth,new GoogleAuthProvider()),
@@ -201,6 +220,12 @@ export async function createService(){
    if((await friends())[target])return {status:'already-friends'};
    const reverse=await read('requests',id,target);
    if(reverse){await service.respondFriendRequest(target,true);return {status:'accepted'};}
+   // Outgoing requests are readable only to the sender and recipient.
+   const outgoing=await read('requests',target,id).catch(error=>{
+    if(/permission[_-]denied/i.test(String(error?.code||'')+' '+String(error?.message||'')))return null;
+    throw error;
+   });
+   if(outgoing)return {status:'pending'};
    await set(at('requests',target,id),{uid:id,name:(await read('profiles',id))?.name||'Friend',username:(await read('profiles',id))?.username||'',at:Date.now()});
    return {status:'sent'};
   },
