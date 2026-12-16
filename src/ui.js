@@ -1,5 +1,6 @@
 import {escapeHtml as e,initials,timeAgo,formatTime,formatBytes,normalizeUsername,validUsername,parseError,canUseCalling,isAllowedMedia} from './lib/utils.js';
 import {createCalling} from './calling.js';
+import {createExtrasUI} from './chat-extras-ui.js';
 import {callEndLabels} from './lib/call-state.js';
 import {safeFilename} from './lib/utils.js';
 import {Capacitor} from '@capacitor/core';
@@ -78,8 +79,17 @@ export function createUI(root,api,{demo=false}={}){
   lastErrorKey=msg;lastErrorTime=now;toast(msg,'error');
  }
  const action=async(button,callback)=>{if(button?.disabled)return;button&&(button.disabled=true);try{await callback()}catch(err){showError(err)}finally{if(button?.isConnected)button.disabled=false}};
+ const extras=createExtrasUI({
+  root,api,notify:message=>toast(message),showError,
+  getContext:()=>({me:S.me?.uid,profile:S.profile,chatId:S.selected,messages:S.messages,chat:S.inbox[S.selected]}),
+  onJoin:async chatId=>{
+   S.inbox[chatId]??={chatId,kind:'community',title:'Community',lastText:'Joined community',updatedAt:Date.now()};
+   if(S.modal)showModal(null);
+   setTab('chats');await openChat(chatId);
+  }
+ });
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
+ function cleanup(){extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -121,6 +131,12 @@ export function createUI(root,api,{demo=false}={}){
   try{const profile=await api.getProfile();if(n!==session)return;
    S.profile=profile;if(!profile){if(!demo&&!api.isVerified())verificationRequired();else if(!demo&&api.needsInitialPassword())passwordSetup();else onboarding();return}
    S.profiles[S.me.uid]=profile;mountShell();
+   const invited=new URLSearchParams(location.search).get('add');
+   if(invited&&validUsername(invited)){
+    const next=new URL(location.href);next.searchParams.delete('add');
+    history.replaceState(history.state,'',next.pathname+next.search+next.hash);
+    S.found=null;showModal('add-friend',{username:invited});
+   }
    api.getStatusPrivacy?.().then(p=>{S.statusPrivacy=p;drawSidebar()}).catch(err=>console.warn('Status privacy not loaded',err?.code||err?.message));
    unsubs.push(api.watchInbox((data,err)=>{if(err)return showError(err);S.inbox=data||{};drawSidebar();drawMainHeader()}));
    unsubs.push(api.watchFriends((data,err)=>{if(err)return showError(err);S.friends=data||{};syncFriendProfiles();refreshStatusSubscriptions();drawSidebar();if(S.tab==='friends')refreshSuggestions()}));
@@ -193,6 +209,7 @@ export function createUI(root,api,{demo=false}={}){
  function navBtn(icon,tab,label){return `<button class="rail-item ${S.tab===tab?'active':''}" data-action="tab" data-tab="${tab}" aria-label="${label}" title="${label}">${ico(icon,22)}<span>${label}</span>${tab==='requests'?'<i class="nav-dot" hidden></i>':''}</button>`;}
  function updateNavBadges(){root.querySelectorAll('.rail-item[data-tab="requests"] .nav-dot').forEach(x=>x.hidden=!Object.keys(S.requests).length)}
  function leaveChat(){
+  extras.close();
   const previous=S.selected;
   clearTimeout(typingTimeout);
   if(previous)api.setTyping(previous,false).catch(()=>{});
@@ -201,6 +218,7 @@ export function createUI(root,api,{demo=false}={}){
   root.querySelector('.app-shell')?.classList.remove('mobile-chat');
  }
  function setTab(tab,{record=true}={}){
+  extras.close();
   const changed=S.tab!==tab;
   if(changed&&S.selected)leaveChat();
   S.tab=tab;S.search='';
@@ -243,6 +261,8 @@ export function createUI(root,api,{demo=false}={}){
     <button type="button" data-action="find-friend">${ico('userplus',21)}<span><b>Add friends</b><small>Find people by username</small></span>${ico('arrow',16)}</button>
     <button type="button" data-action="new-group">${ico('group',21)}<span><b>New group</b><small>Chat with your people</small></span>${ico('arrow',16)}</button>
     <button type="button" data-action="create-status">${ico('status',21)}<span><b>Share an update</b><small>Choose who sees your status</small></span>${ico('arrow',16)}</button>
+    <button type="button" data-action="discover-communities">${ico('users',21)}<span><b>Communities</b><small>Find open chats and interests</small></span>${ico('arrow',16)}</button>
+    <button type="button" data-action="share-invite">${ico('share',21)}<span><b>My QR friend code</b><small>Invite people by QR</small></span>${ico('arrow',16)}</button>
    </div>`;
   }else if(S.tab==='status'){
    const rows=statusRows();panel.innerHTML=`<div class="status-intro"><b>Updates</b><small>Updates disappear after 24 hours</small>${button(`${ico('plus',17)} Add status`,'create-status','primary')}</div><div class="status-list">${rows.map(({uid,items,profile})=>{const mine=uid===S.me.uid,latest=items.at(-1);return `<button class="status-row" data-action="view-status" data-uid="${e(uid)}"><span class="status-ring ${items.length?'is-active':''}">${avatar(profile.name||'Friend',{path:profile.avatarPath})}</span><span class="status-row-copy"><b>${e(mine?'My status':profile.name||'Friend')}</b><small>${items.length?`${items.length} update${items.length===1?'':'s'} · ${timeAgo(latest?.at)}`:mine?'Tap to post an update':'No updates'}</small></span>${mine?ico('plus',19):''}</button>`}).join('')}</div>`;
@@ -264,12 +284,14 @@ export function createUI(root,api,{demo=false}={}){
     <button class="settings-row" data-action="close-friends">${ico('heart')}<span><b>Close friends</b><small>Private audience list</small></span>${ico('arrow',17)}</button>
     <button class="settings-row" data-action="blocked-list">${ico('shield')}<span><b>Blocked users</b><small>Manage who can contact you</small></span>${ico('arrow',17)}</button>
    ${!Capacitor.isNativePlatform()?`<button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Crodyto Chats for Android (.apk)</small></span>${ico('arrow',17)}</button>`:''}
-   <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
+   <button class="settings-row" data-action="share-invite">${ico('share')}<span><b>My invite QR code</b><small>Share your friend link</small></span>${ico('arrow',17)}</button>
+    <button class="settings-row" data-action="discover-communities">${ico('users')}<span><b>Communities</b><small>Explore open groups</small></span>${ico('arrow',17)}</button>
+    <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
    <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Authentication and Realtime Database rules control access.</div></div>`;
   }
   fillAvatars(panel);
  }
- function chatRow(c){const group=c.kind==='group',p=S.profiles[c.peerUid]||{};const title=c.kind==='memo'?'Keep Memo':group?c.title:(p.name||c.title||'Chat');const unread=c.lastSender&&c.lastSender!==S.me.uid&&(c.updatedAt||0)>(c.lastReadAt||0);
+ function chatRow(c){const group=c.kind==='group'||c.kind==='community',p=S.profiles[c.peerUid]||{};const title=c.kind==='memo'?'Keep Memo':group?c.title:(p.name||c.title||'Chat');const unread=c.lastSender&&c.lastSender!==S.me.uid&&(c.updatedAt||0)>(c.lastReadAt||0);
   return `<button class="chat-row ${S.selected===c.chatId?'selected':''}" data-action="open-chat" data-id="${e(c.chatId)}">${avatar(title,{group,path:p.avatarPath})}<span class="row-main"><span class="row-top"><b>${S.pins.has(c.chatId)?`<span class="pin-symbol" title="Pinned">★</span> `:''}${e(title)}</b><small>${timeAgo(c.updatedAt)}</small></span><span class="row-bottom"><span class="row-preview">${e(c.lastText||'Start a conversation')}</span>${unread?'<span class="unread-dot" aria-label="Unread messages"></span>':''}</span></span></button>`;
  }
  function drawMain(){
@@ -353,6 +375,7 @@ export function createUI(root,api,{demo=false}={}){
   if(c.kind==='direct'){chatSubs.push(api.watchPresence(c.peerUid,(data,err)=>{if(!err&&S.selected===chatId){S.presence=data;drawMainHeader()}}));fetchProfile(c.peerUid)}
  }
  function goBack({fromHistory=false}={}){
+  if(extras.isOpen()){extras.close();return;}
   // One Back action for Android hardware keys, web history, and in-app arrows.
   if(S.modal){closeOverlay({fromHistory});return;}
   if(S.selected){
@@ -373,7 +396,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='add-friend')inner=`<div class="dialog-icon">${ico('userplus',24)}</div><h2>Find your people</h2><p>Search by their unique Crodyto username.</p><form class="stack-form" data-form="find-user"><label for="find-handle">Username</label><div class="input-prefix"><span>@</span><input id="find-handle" name="username" value="${e(payload.username||'')}" placeholder="username" minlength="3" maxlength="24" required></div><button class="btn primary full" type="submit">Search for user ${ico('search',18)}</button></form>${S.found?`<div class="found-person">${avatar(S.found.name,{path:S.found.avatarPath})}<span><b>${e(S.found.name)}</b><small>@${e(S.found.username)}</small></span>${button(`${ico('plus',16)} Add`,'send-request','primary',`data-uid="${e(S.found.uid)}"`)}</div>`:''}`;
   if(kind==='new-group')inner=`<div class="dialog-icon">${ico('group',24)}</div><h2>Create a group</h2><p>Bring your friends together in one space (up to 30 members).</p><form class="stack-form" data-form="new-group"><label for="group-title">Group name</label><input id="group-title" name="title" maxlength="60" placeholder="Weekend plans ✨" required minlength="2"><label>Invite friends</label><div class="people-picker">${Object.keys(S.friends).map(uid=>{const p=S.profiles[uid]||{};return `<label class="picker-row"><input type="checkbox" name="member" value="${e(uid)}">${avatar(p.name||'Friend',{path:p.avatarPath})}<span>${e(p.name||uid)}</span></label>`}).join('')||'<p>Add friends first before making a group.</p>'}</div><button type="submit" class="btn primary full">Create group ${ico('arrow',18)}</button></form>`;
   if(kind==='account-menu')inner=`<section class="account-popover-header"><div class="account-profile-photo">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}</div><div><h2>${e(S.profile.name)}</h2><p>@${e(S.profile.username)}</p><small>${e(S.profile.bio||'Your Crodyto profile')}</small></div></section>
-    <div class="account-popover-actions"><button type="button" data-action="profile">${ico('edit',19)} Edit profile${ico('arrow',15)}</button>
+    <div class="account-popover-actions"><button type="button" data-action="share-invite">${ico('share',19)} My QR friend code${ico('arrow',15)}</button><button type="button" data-action="profile">${ico('edit',19)} Edit profile${ico('arrow',15)}</button>
      <button type="button" data-action="status-privacy">${ico('shield',19)} Status privacy${ico('arrow',15)}</button>
      <button type="button" data-action="close-friends">${ico('heart',19)} Close friends${ico('arrow',15)}</button>
      <button type="button" data-action="my-status">${ico('status',19)} My status${ico('arrow',15)}</button>
@@ -403,10 +426,16 @@ export function createUI(root,api,{demo=false}={}){
   }
   if(kind==='edit-message'){const m=S.messages.find(m=>m.id===payload.messageId);inner=`<h2>Edit message</h2><p>Messages can be edited for 15 minutes.</p><form class="stack-form" data-form="edit-message"><textarea name="text" rows="4" maxlength="4000" required>${e(m?.text||'')}</textarea><button type="submit" class="btn primary full">Save changes</button></form>`}
   if(kind==='chat-info'){
-   const group=c?.kind==='group',p=S.profiles[c?.peerUid]||{},name=chatTitle(c);
-   inner=`<div class="info-profile">${avatar(name,{large:true,group,path:p.avatarPath})}<h2>${e(name)}</h2><p>${group?`${Object.keys(S.members).length} members`:`@${e(p.username||'')}`}</p></div><div class="info-list">${group?`<div class="settings-label">MEMBERS</div>${Object.keys(S.members).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'Member')}<span>${e(S.profiles[uid]?.name||uid)}${uid===S.me.uid?' (you)':''}${uid===S.chatMeta.createdBy?' · admin':''}</span>${S.chatMeta.createdBy===S.me.uid&&uid!==S.me.uid?button('Remove','remove-group-member','quiet',`data-uid="${e(uid)}"`):''}</div>`).join('')}${S.chatMeta.createdBy===S.me.uid?button('Invite friends','group-add','soft')+button('Rename group','rename-group','soft'):''}${button('Leave this group','leave-group','danger')}`:button(`${ico('users',18)} Remove friend`,'remove-friend','soft',`data-uid="${e(c?.peerUid||'')}"`)+button(`${ico('shield',18)} Block user`,'block-user','danger',`data-uid="${e(c?.peerUid||'')}"`)+button(`${ico('info',18)} Report user`,'report-user','quiet',`data-uid="${e(c?.peerUid||'')}"`)}</div>`;
+   const community=c?.kind==='community',group=c?.kind==='group'||community,p=S.profiles[c?.peerUid]||{},name=chatTitle(c);
+   inner=`<div class="info-profile">${avatar(name,{large:true,group,path:p.avatarPath})}<h2>${e(name)}</h2><p>${group?`${Object.keys(S.members).length} members`:`@${e(p.username||'')}`}</p></div><div class="info-list">${group?`<div class="settings-label">MEMBERS</div>${Object.keys(S.members).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'Member')}<span>${e(S.profiles[uid]?.name||uid)}${uid===S.me.uid?' (you)':''}${uid===S.chatMeta.createdBy?' · admin':''}</span>${!community&&S.chatMeta.createdBy===S.me.uid&&uid!==S.me.uid?button('Remove','remove-group-member','quiet',`data-uid="${e(uid)}"`):''}</div>`).join('')}${!community&&S.chatMeta.createdBy===S.me.uid?button('Invite friends','group-add','soft')+button('Rename group','rename-group','soft'):''}${(community?button('Leave community','leave-community','danger'):button('Leave this group','leave-group','danger'))}`:button(`${ico('users',18)} Remove friend`,'remove-friend','soft',`data-uid="${e(c?.peerUid||'')}"`)+button(`${ico('shield',18)} Block user`,'block-user','danger',`data-uid="${e(c?.peerUid||'')}"`)+button(`${ico('info',18)} Report user`,'report-user','quiet',`data-uid="${e(c?.peerUid||'')}"`)}</div>`;
    if(c?.kind==='memo')inner='<h2>Keep Memo</h2><p>Your personal notes and saved messages. Only this account can access this space.</p>';
-   inner+=`<div class="line-chat-tools"><button type="button" class="btn soft full" data-action="chat-gallery">${ico('image',18)} Shared photos & videos</button></div>`;
+   inner+=`<div class="line-chat-tools">
+     <button type="button" class="btn soft full" data-action="chat-gallery">${ico('image',18)} Shared photos & videos</button>
+     <button type="button" class="btn soft full" data-action="chat-notes">${ico('edit',18)} Chat Notes</button>
+     <button type="button" class="btn soft full" data-action="chat-albums">${ico('image',18)} Albums</button>
+     <button type="button" class="btn soft full" data-action="chat-polls">${ico('check',18)} Polls & voting</button>
+     <button type="button" class="btn soft full" data-action="export-chat">${ico('download',18)} Export conversation</button>
+    </div>`;
   }
   if(kind==='chat-gallery'){
    const media=S.messages.filter(item=>item.type==='image'||item.type==='video').slice(-60).reverse();
@@ -695,6 +724,16 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='send-request')return action(el,async()=>{const result=await api.friendRequest(uid);showModal(null);toast(result.status==='already-friends'?'You are already friends.':result.status==='accepted'?'You are now friends!':'Friend request sent!')});
   if(kind==='accept-request'||kind==='decline-request')return action(el,async()=>{await api.respondFriendRequest(uid,kind==='accept-request');toast(kind==='accept-request'?'Friend added!':'Request declined')});
   if(kind==='chat-info')return showModal('chat-info');
+  if(kind==='chat-notes')return extras.open('notes');
+  if(kind==='chat-albums')return extras.open('albums');
+  if(kind==='chat-polls')return extras.open('polls');
+  if(kind==='export-chat')return extras.open('backup');
+  if(kind==='share-invite')return extras.open('invite');
+  if(kind==='discover-communities')return extras.open('communities');
+  if(kind==='leave-community')return action(el,async()=>{
+   if(!confirm('Leave this community?'))return;
+   await api.leaveCommunity(S.selected);showModal(null);leaveChat();drawSidebar();drawMain();toast('Left community');
+  });
   if(kind==='chat-gallery')return showModal('chat-gallery');
   if(kind==='group-add')return showModal('group-add');
   if(kind==='rename-group')return showModal('rename-group');
@@ -737,6 +776,7 @@ export function createUI(root,api,{demo=false}={}){
  });
  root.addEventListener('keydown',event=>{
   if(event.target.id==='message-input'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form')?.requestSubmit();}
+  if(event.key==='Escape'&&extras.isOpen()){extras.close();return}
   if(event.key==='Escape'&&S.modal)closeOverlay();
  });
  root.addEventListener('change',event=>{

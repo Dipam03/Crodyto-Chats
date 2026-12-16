@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Exercise Crodyto chat extras on a running demo preview, mobile and desktop."""
+from playwright.sync_api import sync_playwright,expect
+import os
+import re
+BASE=os.environ.get('CRODYTO_SMOKE_URL','http://127.0.0.1:4173/?demo=1')
+with sync_playwright() as p:
+ browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+ try:
+  for width,height in [(390,844),(1440,860)]:
+   context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<=560)
+   page=context.new_page()
+   errors=[]
+   page.on('pageerror',lambda error: errors.append(str(error)))
+   page.goto(BASE,wait_until='domcontentloaded',timeout=30000)
+   expect(page.locator('.app-shell')).to_be_visible(timeout=15000)
+   page.locator('[data-tab="home"]:visible').first.click()
+   page.locator('[data-action="share-invite"]:visible').first.click()
+   expect(page.locator('#extras-qr-image')).to_have_attribute('src',re.compile(r'^data:image/png;base64,'),timeout=10000)
+   expect(page.locator('#extras-share-link')).to_have_value(re.compile(r'.*add=alexm.*'))
+   page.locator('[data-extra="close"]').click()
+   expect(page.locator('.extras-overlay')).to_have_count(0)
+   page.locator('.line-shortcuts [data-action="open-memo"]').click()
+   expect(page.locator('#chat-heading-name')).to_have_text('Keep Memo')
+   page.locator('[data-action="chat-info"]:visible').last.click()
+   expect(page.locator('[data-action="chat-notes"]')).to_be_visible()
+   page.locator('[data-action="chat-notes"]').click()
+   expect(page.locator('.extras-panel')).to_be_visible()
+   page.locator('[data-extras-form="note"] [name="title"]').fill('Meeting notes')
+   page.locator('[data-extras-form="note"] [name="body"]').fill('Hello team!')
+   page.locator('[data-extras-form="note"] [type="submit"]').click()
+   expect(page.locator('.extras-card',has_text='Meeting notes')).to_be_visible()
+   page.locator('[data-extra="close"]').click()
+   page.locator('[data-action="chat-polls"]').click()
+   page.locator('[data-extras-form="poll"] [name="question"]').fill('Where should we go?')
+   page.locator('[data-extras-form="poll"] [name="options"]').fill('Cafe\nMuseum\nGarden')
+   page.locator('[data-extras-form="poll"] [type="submit"]').click()
+   expect(page.locator('.extras-card',has_text='Where should we go?')).to_be_visible()
+   page.locator('[data-extra="vote"]').first.click()
+   expect(page.locator('.poll-choice.selected')).to_have_count(1)
+   page.locator('[data-extra="close"]').click()
+   page.locator('[data-action="chat-albums"]').click()
+   page.locator('[data-extras-form="album"] [name="name"]').fill('Best memories')
+   page.locator('[data-extras-form="album"] [type="submit"]').click()
+   expect(page.locator('.extras-panel',has_text='Best memories')).to_be_visible()
+   page.locator('[data-extra="close"]').click()
+   page.locator('[data-action="export-chat"]').click()
+   expect(page.locator('[data-extra="export-chat"]')).to_be_visible()
+   page.locator('[data-extra="close"]').click()
+   page.locator('.dialog [data-action="close-modal"]').first.click()
+   if width<=560:
+    page.locator('[data-action="back"]:visible').first.click()
+   page.locator('[data-tab="home"]:visible').first.click()
+   page.locator('.line-shortcuts [data-action="discover-communities"]').click()
+   page.locator('[data-extras-form="community"] [name="name"]').fill('Crodyto Creators')
+   page.locator('[data-extras-form="community"] [name="description"]').fill('Share designs and ideas')
+   page.locator('[data-extras-form="community"] [type="submit"]').click()
+   expect(page.locator('#chat-heading-name')).to_have_text('Crodyto Creators',timeout=10000)
+   assert not errors,(width,errors)
+   print('PASS CRODYTO EXTRAS',width,'invite QR, notes, polls, votes, albums, backup, community creation')
+   context.close()
+ finally:
+  browser.close()

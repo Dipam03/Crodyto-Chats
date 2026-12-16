@@ -1,5 +1,6 @@
 // Crodyto Chats — Firebase Authentication + Realtime Database. No MongoDB or Firestore.
 import {initializeApp} from 'firebase/app';
+import {createChatExtras} from './extras-rtdb.js';
 import {getAuth,onAuthStateChanged,signOut,signInWithEmailAndPassword,sendPasswordResetEmail,
  updatePassword,sendEmailVerification,reload,GoogleAuthProvider,signInWithPopup,
  sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,getAdditionalUserInfo,
@@ -505,5 +506,6 @@ export async function createService(){
    notificationsEnabled=true;return true;
   }
  };
+ Object.assign(service,createChatExtras({db,uid:mine,read,at,requireMember}));
  return service;
 }

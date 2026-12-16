@@ -2,6 +2,7 @@ import './style.css';
 import './redesign.css';
 import './status-social.css';
 import './line-inspired.css';
+import './chat-extras.css';
 import {createUI} from './ui.js';
 const demo = new URLSearchParams(location.search).has('demo');
 const mount=document.getElementById('app');

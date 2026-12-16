@@ -1,3 +1,4 @@
+import {createDemoExtras} from './extras-demo.js';
 /* Interactive local preview. No Firebase requests, accounts, or permanent data. */
 export async function createService(){
  const profiles={
@@ -117,5 +118,6 @@ export async function createService(){
   getMediaUrl:path=>promise(()=>urls[path]||''),
   registerNotifications:()=>Promise.reject(Error('Push notifications require the live Firebase deployment.'))
  };
+ Object.assign(service,createDemoExtras({chats,messages,recipients,notify}));
  return service;
 }
