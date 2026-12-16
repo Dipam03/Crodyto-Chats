@@ -499,13 +499,62 @@ export async function createService(){
    return {liked:!!result.snapshot.val()};
   },
   commentStatus:async(owner,statusId,text)=>{
-   const value=asText(text).trim();if(!value||value.length>350)fail('Comment must contain 1–350 characters.');
-   const item=push(at('statusComments',owner,statusId));
-   await set(item,{author:mine(),text:value,at:Date.now()});return {commentId:item.key};
+   const value=asText(text).trim(),uid=mine(),now=Date.now();
+   if(!value||value.length>350)fail('Reply must contain 1–350 characters.');
+   if(owner===uid){
+    // Replies to your own private status are visible in your Status activity.
+    const comment=push(at('statusComments',owner,statusId));
+    await set(comment,{author:uid,text:value,at:now});
+    return {commentId:comment.key,privateOnly:true};
+   }
+   const status=await read('stories',owner,statusId);
+   if(!status||!peerStatus(status,uid))fail('This status is unavailable or you cannot reply to it.');
+   const friend=await read('friends',uid,owner),chatId=friend?.chatId;
+   if(!chatId)fail('Accept the friend request to reply in a private conversation.');
+   const people=await recipients(chatId);
+   if(!people.includes(owner)||!people.includes(uid))fail('The direct conversation is not available.');
+   const room=await read('chats',chatId);
+   if(room?.kind!=='direct')fail('Status replies can only go to a direct chat.');
+   const commentId=push(at('statusComments',owner,statusId)).key;
+   const messageId=push(at('messages',chatId)).key;
+   const statusPreview=asText(status.text).trim().slice(0,110)||('Shared '+(status.type||'status'));
+   // Atomic: the status owner sees the private reply in both activity and
+   // their ordinary DM, or neither write succeeds. No duplicate half-posts.
+   const updates={
+    ['statusComments/'+owner+'/'+statusId+'/'+commentId]:{author:uid,text:value,at:now,chatId,messageId},
+    ['messages/'+chatId+'/'+messageId]:{
+     sender:uid,type:'text',text:value,at:now,
+     statusReply:{owner,statusId,preview:statusPreview}
+    },
+    ['chats/'+chatId+'/updatedAt']:now
+   };
+   for(const person of people){
+    updates['userChats/'+person+'/'+chatId+'/lastText']='↪ Status reply: '+value.slice(0,91);
+    updates['userChats/'+person+'/'+chatId+'/lastSender']=uid;
+    updates['userChats/'+person+'/'+chatId+'/updatedAt']=now;
+   }
+   await update(ref(db),updates);
+   return {commentId,messageId,chatId,deliveredToChat:true};
   },
   getStatusEngagement:async(owner,statusId)=>{
-   const [likes,comments]=await Promise.all([read('statusLikes',owner,statusId),read('statusComments',owner,statusId)]);
-   return {likes:Object.values(cleanObject(likes)),comments:Object.entries(cleanObject(comments)).map(([id,v])=>({id,...v})).sort((a,b)=>a.at-b.at)};
+   const uid=mine(),own=owner===uid;
+   // Only the author sees everyone's private replies. Friends see their own
+   // like state; replies live in their private DM, not a public comment wall.
+   const [likes,comments]=await Promise.all([
+    read('statusLikes',owner,statusId,...(own?[]:[uid])),
+    own?read('statusComments',owner,statusId):Promise.resolve(null)
+   ]);
+   return {likes:own?Object.values(cleanObject(likes)):likes?[likes]:[],
+    comments:own?Object.entries(cleanObject(comments)).map(([id,v])=>({id,...v})).sort((a,b)=>a.at-b.at):[]};
+  },
+  watchStatusActivity:cb=>{
+   let likes={},comments={};
+   const emit=()=>cb({likes,comments});
+   const stops=[
+    watch(['statusLikes',mine()],(data,err)=>{if(err)return console.warn('Status likes feed:',err?.code||err?.message);likes=data||{};emit()}),
+    watch(['statusComments',mine()],(data,err)=>{if(err)return console.warn('Status replies feed:',err?.code||err?.message);comments=data||{};emit()})
+   ];
+   return ()=>stops.forEach(stop=>stop?.());
   },
   reshareStatus:async(owner,statusId)=>{
    const original=await read('stories',owner,statusId);
