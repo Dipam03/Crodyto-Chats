@@ -28,10 +28,12 @@ export const parseError = err => {
   'functions/deadline-exceeded':'The email service took too long to respond. Try again.',
   'functions/failed-precondition': String(err?.message||'Email login is not configured yet.').slice(0,180),
   'storage/unauthorized':'You do not have permission for this file.',
-  'permission-denied':'Firestore denied this operation. Check Firebase Console → Firestore Database → Rules, or your chat access.',
+  'permission-denied':'Firebase Realtime Database denied access. Back up and review your RTDB Security Rules in Firebase Console.',
+   'PERMISSION_DENIED':'Firebase Realtime Database denied access. Check RTDB rules and chat membership.',
+   'database/permission-denied':'Realtime Database permissions denied. Review the published database rules.',
   'firestore/permission-denied':'Firestore denied access. The app rules may not be published, or you are not a chat member.',
   'auth/network-request-failed':'Connection lost. Check your internet.',
   'auth/invalid-custom-token':'The verification session is invalid. Request another code.'
  };
- return messages[code]||String(err?.message||err||'Something went wrong').replace(/^FirebaseError: /,'').slice(0,220);
+ return messages[code]||(/permission.denied/i.test(code+' '+(err?.message||''))?'Firebase Realtime Database permissions denied. The updated rules may not be published.':String(err?.message||err||'Something went wrong').replace(/^FirebaseError: /,'').slice(0,220));
 };
