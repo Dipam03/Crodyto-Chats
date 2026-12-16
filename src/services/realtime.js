@@ -85,14 +85,14 @@ export async function createService(){
  const isBlocked=async uid=>Boolean(await read('blocked',mine(),uid));
  const privacy=async()=>normalizeStatusPrivacy(await read('statusPrivacy',mine()));
  const audience=async()=>statusAudience(Object.keys(await friends()),await privacy());
- const readyAudience=async()=>{
-  const viewers=await audience();
-  if(!viewers.length)fail('No eligible status viewers. Add an accepted friend or select friends in Status privacy before posting.');
-  return viewers;
- };
+ // Saving your own status must work even with zero accepted friends.
+ const statusViewers=async()=>audience();
  const fanout=async(id,item)=>{
   const updates={};
-  for(const person of Object.keys(item.visibleTo||{}))updates['statusFeeds/'+person+'/'+mine()+'/'+id]=item;
+  for(const person of Object.keys(item.visibleTo||{})){
+   if(person===mine())continue; // Own status lives at stories/<owner>.
+   updates['statusFeeds/'+person+'/'+mine()+'/'+id]=item;
+  }
   if(Object.keys(updates).length)await update(ref(db),updates);
  };
  const upload=async(file,purpose,chatId='',onProgress=()=>{},people=[])=>{
@@ -441,25 +441,35 @@ export async function createService(){
    const text=asText(data.text).trim();
    if(!text&&!data.path)fail('Enter status text or select a file.');
    if(text.length>550)fail('Status text must be below 550 characters.');
-   const list=await readyAudience();
-   const cfg=await privacy(),id=push(at('stories',mine())).key;
-   const visibleTo=Object.fromEntries(list.map(x=>[x,true]));
+   const list=await statusViewers();
+   const owner=mine(),cfg=await privacy(),id=push(at('stories',owner)).key;
+   // Firebase RTDB drops empty objects. Keep an author-only audience valid.
+   const visibleTo={...Object.fromEntries(list.map(x=>[x,true])),[owner]:true};
    const item={owner:mine(),type:data.type||'text',text,path:data.path||'',mime:data.mime||'',
     audience:cfg.audience,visibleTo,allowReshare:cfg.audience==='friends'&&data.allowReshare===true,
     at:Date.now(),expiresAt:Date.now()+86400000};
-   await set(at('stories',mine(),id),item);
-   await fanout(id,item);return {statusId:id};
+   await set(at('stories',owner,id),item);
+   let fanoutWarning=false;
+   try{await fanout(id,item)}catch(error){
+    // The status already exists: throwing would cause duplicate posts on retry.
+    fanoutWarning=true;
+    console.warn('Status saved, but viewer feed delivery failed:',error?.code||error?.message);
+   }
+   return {statusId:id,viewerCount:list.length,privateOnly:list.length===0,fanoutWarning};
   },
   deleteStatus:async statusId=>{
    const owner=mine(),item=await read('stories',owner,statusId);
    if(!item)return {ok:true};
    const updates={['stories/'+owner+'/'+statusId]:null};
-   for(const viewer of Object.keys(item.visibleTo||{}))updates['statusFeeds/'+viewer+'/'+owner+'/'+statusId]=null;
+   for(const viewer of Object.keys(item.visibleTo||{})){
+    if(viewer===owner)continue;
+    updates['statusFeeds/'+viewer+'/'+owner+'/'+statusId]=null;
+   }
    await update(ref(db),updates);return {ok:true};
   },
   watchStatuses:(owner,cb)=>watch(owner===mine()?['stories',owner]:['statusFeeds',mine(),owner],cb),
   watchStatusViews:cb=>watch(['statusViews',mine()],cb),
-  uploadStatus:async(file,onProgress)=>upload(file,'status','',onProgress,await readyAudience()),
+  uploadStatus:async(file,onProgress)=>upload(file,'status','',onProgress,[mine(),...await statusViewers()]),
   uploadMedia:(chatId,file,onProgress)=>upload(file,'chat',chatId,onProgress),
   uploadAvatar:async file=>{
    if(!file?.type?.startsWith('image/'))fail('Select an image.');
