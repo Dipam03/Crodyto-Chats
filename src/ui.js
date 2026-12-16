@@ -657,7 +657,7 @@ export function createUI(root,api,{demo=false}={}){
    ${own?button(`${ico('heart',17)} Who liked`,'status-likes','soft',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
    ${!own&&item.allowReshare===true&&item.audience==='friends'?button(`${ico('share',17)} Reshare`,'status-reshare','quiet',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
    ${own?button(`${ico('eye',17)} ${Object.keys(S.statusViews[item.id]||{}).length} seen`,'status-viewers','quiet',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
-   </div><div class="status-social-count" data-owner="${e(uid)}" data-id="${e(item.id)}">Likes and comments</div></article>`).join('')||'<div class="empty-chat"><h3>No active status</h3><p>Post a status to share an update with friends.</p></div>'}</div>${own?button(`${ico('plus',17)} Add another status`,'create-status','soft'):''}`;
+   </div><div class="status-social-count" data-owner="${e(uid)}" data-id="${e(item.id)}">Likes and comments</div>${own?`<div class="status-pullup" data-status-id="${e(item.id)}"><button type="button" class="status-pullup-handle" data-action="toggle-status-pullup" data-id="${e(item.id)}" aria-controls="status-pullup-${e(item.id)}" aria-expanded="false"><span class="status-pullup-grip" aria-hidden="true"></span><strong>${ico('eye',17)} Swipe up for activity</strong><small class="status-pullup-summary">${Object.keys(S.statusViews[item.id]||{}).length} views · ${(S.statusEngagement[uid+':'+item.id]?.likes||[]).length} likes · ${(S.statusEngagement[uid+':'+item.id]?.comments||[]).length} replies</small></button><div class="status-pullup-content" id="status-pullup-${e(item.id)}" hidden></div></div>`:''}</article>`).join('')||'<div class="empty-chat"><h3>No active status</h3><p>Post a status to share an update with friends.</p></div>'}</div>${own?button(`${ico('plus',17)} Add another status`,'create-status','soft'):''}`;
   }
   host.innerHTML=`<div class="modal-backdrop" data-action="close-modal"><section class="dialog ${kind==='image-viewer'?'image-viewer-dialog':''}" role="dialog" aria-modal="true" aria-label="${e(kind.replaceAll('-',' '))}"><button type="button" class="dialog-close icon-button" aria-label="Close dialog" data-action="close-modal">${ico('close',20)}</button>${inner}</section></div>`;
   // Only the backdrop itself should close, not clicks inside the dialog.
@@ -977,7 +977,8 @@ export function createUI(root,api,{demo=false}={}){
    await Promise.all(users.filter(person=>!S.profiles[person.uid]).slice(0,30).map(person=>fetchProfile(person.uid).catch(()=>null)));
    showModal('status-likes',{owner:S.me.uid,statusId:id});
   });
-  if(kind==='status-activity')return action(el,async()=>{
+  if(kind==='toggle-status-pullup'){toggleStatusPullup(id,el.getAttribute('aria-expanded')!=='true');return;}
+   if(kind==='status-activity')return action(el,async()=>{
    await Promise.all(liveStatusItems(S.me.uid).map(item=>refreshStatusSocial(S.me.uid,item.id)));
    const ids=[...new Set(Object.values(S.statusEngagement).flatMap(x=>[
     ...x.likes.map(p=>p.uid),...x.comments.map(c=>c.author)
@@ -1169,7 +1170,20 @@ export function createUI(root,api,{demo=false}={}){
   button.setAttribute('aria-pressed',String(active));
   button.innerHTML=ico(active?'minimize':'expand',22);
  });
- root.addEventListener('click',event=>{clickAction(event).catch(showError)});
+  // Swipe the Status Activity grip. A regular tap remains a button click.
+ root.addEventListener('touchstart',event=>{
+  const handle=event.target.closest('.status-pullup-handle');
+  if(handle&&event.touches.length===1)statusPullTouch={id:handle.dataset.id,y:event.touches[0].clientY};
+ },{passive:true});
+ root.addEventListener('touchend',event=>{
+  const started=statusPullTouch;statusPullTouch=null;
+  if(!started||event.changedTouches.length!==1)return;
+  const delta=event.changedTouches[0].clientY-started.y;
+  if(Math.abs(delta)<36)return;
+  event.preventDefault();toggleStatusPullup(started.id,delta<0);
+ },{passive:false});
+ root.addEventListener('touchcancel',()=>{statusPullTouch=null;},{passive:true});
+root.addEventListener('click',event=>{clickAction(event).catch(showError)});
  root.addEventListener('submit',event=>{if(event.target.matches('[data-form]')){event.preventDefault();submitForm(event.target).catch(showError)}});
  root.addEventListener('input',event=>{
   if(event.target.id==='sidebar-search'){S.search=event.target.value;const cursor=event.target.selectionStart;drawSidebar();const next=$('sidebar-search');if(next){next.focus();next.setSelectionRange(cursor,cursor)}return}
