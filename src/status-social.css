@@ -91,3 +91,16 @@
  .chat-header-left>.avatar{width:33px;height:33px;min-width:33px}
  .chat-header-actions .icon-button{width:34px;min-width:34px}
 }
+
+/* Small phones: preserve conversation title and native-sized touch targets. */
+@media(max-width:380px){
+ .chat-header{padding-inline:8px}
+ .chat-header-left{min-width:0;flex:1}
+ .chat-header-left>.avatar{display:none}
+ .chat-heading{min-width:0}
+ .chat-heading b{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13.5px}
+ .chat-header-actions [data-action="chat-info"]{display:none}
+ .chat-header-actions .icon-button{min-width:42px;width:42px;min-height:44px}
+ .profile-chat{width:42px;height:44px}
+ .mobile-back{min-width:44px;min-height:44px}
+}
