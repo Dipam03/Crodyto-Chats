@@ -205,36 +205,65 @@ export async function createService(){
    return {status:'sent'};
   },
   respondFriendRequest:async(sender,accept)=>{
-   const recipient=mine(),request=await read('requests',recipient,sender);
-   if(!request)fail('Friend request not found.');
-   if(!accept){await remove(at('requests',recipient,sender));return {ok:true}}
-   if(await isBlocked(sender))fail('Unblock this user before accepting.');
-   const chatId='dm_'+pair(recipient,sender),now=Date.now();
-   // Non-members cannot read chats/<id> under RTDB rules. Own chat index is readable.
-   const ownIndex=await read('userChats',recipient,chatId);
-   if(!ownIndex){
-    try{
-     await set(at('chats',chatId),{kind:'direct',createdBy:recipient,createdAt:now,title:'',updatedAt:now});
-    }catch(err){
-     // A previous partial acceptance may already have created the chat.
-     // Retry only when the caller can READ and verify that exact direct chat.
-     const partial=await read('chats',chatId).catch(()=>null);
-     if(partial?.kind!=='direct')throw err;
+   const recipient=mine(),chatId='dm_'+pair(recipient,sender);
+   let phase='read incoming request';
+   try{
+    const request=await read('requests',recipient,sender);
+    if(!request){
+     // Repeated taps/devices can see a request already accepted successfully.
+     const linked=(await friends())[sender];
+     if(linked?.chatId)return {ok:true,chatId:linked.chatId,alreadyFriends:true};
+     fail('This request is no longer pending. Refresh the Requests tab.');
     }
+    if(!accept){
+     phase='decline request';
+     await remove(at('requests',recipient,sender));
+     return {ok:true};
+    }
+    phase='check blocked users';
+    if(await isBlocked(sender))fail('Unblock this user before accepting.');
+    const now=Date.now();
+    phase='create direct conversation';
+    // Reading chats/<id> before membership is forbidden, but our own index is readable.
+    const ownIndex=await read('userChats',recipient,chatId);
+    if(!ownIndex){
+     try{
+      await set(at('chats',chatId),{kind:'direct',createdBy:recipient,createdAt:now,title:'',updatedAt:now});
+     }catch(error){
+      // Earlier partial accept can leave a chat without a completed friend list.
+      // Never overwrite an existing chat or bypass its access checks.
+      const existing=await read('chats',chatId).catch(()=>null);
+      if(existing?.kind!=='direct'||existing.createdBy!==recipient)throw error;
+     }
+    }
+    phase='grant chat membership';
+    await update(ref(db),{
+     ['members/'+chatId+'/'+recipient]:true,
+     ['members/'+chatId+'/'+sender]:true
+    });
+    phase='load display names';
+    const meName=(await read('profiles',recipient))?.name||'Friend';
+    const senderName=(await read('profiles',sender))?.name||'Friend';
+    phase='save both friend lists';
+    // Atomic multi-path update: both users are linked before success is reported.
+    await update(ref(db),{
+     ['friends/'+recipient+'/'+sender]:{chatId,since:now},
+     ['friends/'+sender+'/'+recipient]:{chatId,since:now},
+     ['userChats/'+recipient+'/'+chatId]:{chatId,kind:'direct',peerUid:sender,title:senderName,lastText:'Say hello 👋',updatedAt:now},
+     ['userChats/'+sender+'/'+chatId]:{chatId,kind:'direct',peerUid:recipient,title:meName,lastText:'Say hello 👋',updatedAt:now},
+     ['requests/'+recipient+'/'+sender]:null
+    });
+    return {ok:true,chatId};
+   }catch(error){
+    const code=String(error?.code||''),message=String(error?.message||'');
+    if(/permission[_-]denied/i.test(code+' '+message)){
+     const wrapped=new Error('Friend request blocked at '+phase+'. Firebase Realtime Database permissions are outdated or mismatched. Review and publish the updated RTDB rules, then retry.');
+     wrapped.code='friend-request/permission-error';
+     wrapped.cause=error;
+     throw wrapped;
+    }
+    throw error;
    }
-   await update(ref(db),{
-    ['members/'+chatId+'/'+recipient]:true,['members/'+chatId+'/'+sender]:true
-   });
-   const meName=(await read('profiles',recipient))?.name||'Friend';
-   const senderName=(await read('profiles',sender))?.name||'Friend';
-   await update(ref(db),{
-    ['friends/'+recipient+'/'+sender]:{chatId,since:now},
-    ['friends/'+sender+'/'+recipient]:{chatId,since:now},
-    ['userChats/'+recipient+'/'+chatId]:{chatId,kind:'direct',peerUid:sender,title:senderName,lastText:'Say hello 👋',updatedAt:now},
-    ['userChats/'+sender+'/'+chatId]:{chatId,kind:'direct',peerUid:recipient,title:meName,lastText:'Say hello 👋',updatedAt:now},
-    ['requests/'+recipient+'/'+sender]:null
-   });
-   return {ok:true,chatId};
   },
   removeFriend:async peer=>{
    const mineId=mine(),entry=(await friends())[peer];

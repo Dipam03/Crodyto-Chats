@@ -168,6 +168,15 @@ try{
  await assertSucceeds(charlie.ref('messages/'+dmId+'/m1').set({sender:'charlie',type:'text',text:'Request accepted',at:Date.now()}));
  await assertSucceeds(eve.ref('messages/'+dmId+'/m1').once('value'));
 
+ // After atomic acceptance, only the correct participants have a chat.
+ await assertSucceeds(eve.ref('friends/eve/charlie').once('value'));
+ await assertFails(bob.ref('friends/eve/charlie').once('value'));
+ const cleared=await assertSucceeds(charlie.ref('requests/charlie/eve').once('value'));
+ assert.equal(cleared.exists(),false,'Pending request must be cleared after acceptance.');
+ // Community title edits must be owner-only (no anonymous or unrelated user writes).
+ await assertFails(eve.ref('chats/'+communityId+'/title').set('Hijacked'));
+ await assertSucceeds(alice.ref('chats/'+communityId+'/title').set('Design Circle Updated'));
+
  assert(true);
  console.log('PASS Realtime Database emulator: chats, receipts, privacy, blocked user, no impersonation');
 }finally{await env.cleanup()}

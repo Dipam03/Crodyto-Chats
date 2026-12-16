@@ -462,6 +462,13 @@ export function createUI(root,api,{demo=false}={}){
    if(kind==='blocked-list')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Blocked users</h2><p>Unblock someone to allow new friend requests.</p><div class="info-list">${Object.keys(S.blocked).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'User')}<span>${e(S.profiles[uid]?.name||uid)}</span>${button('Unblock','unblock-user','soft',`data-uid="${e(uid)}"`)}</div>`).join('')||'<p>There are no blocked users.</p>'}</div>`;
   if(kind==='rename-group')inner=`<h2>Rename group</h2><p>Choose a name everyone will see.</p><form data-form="rename-group" class="stack-form"><label for="rename-title">Group name</label><input id="rename-title" name="title" maxlength="60" minlength="2" required value="${e(S.chatMeta.title||'')}"><button type="submit" class="btn primary full">Save group name</button></form>`;
   if(kind==='group-add')inner=`<h2>Invite group members</h2><p>Group admins can add friends.</p><form class="stack-form" data-form="group-add"><div class="people-picker">${Object.keys(S.friends).filter(uid=>!S.members[uid]).map(uid=>`<label class="picker-row"><input type="checkbox" name="member" value="${e(uid)}">${avatar(S.profiles[uid]?.name||uid)}<span>${e(S.profiles[uid]?.name||uid)}</span></label>`).join('')||'<p>Everyone you know is already in this group.</p>'}</div><button type="submit" class="btn primary full">Add members</button></form>`;
+  if(kind==='friend-accept-error')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Friend request not accepted</h2>
+   <p>${e(payload.reason||'Firebase rejected the request. Please try again.')}</p>
+   <p>Your request is still available to retry. If this is a permission error, the live <b>Firebase Realtime Database</b> rules may not match the GitHub rules.</p>
+   <div class="dialog-actions">
+    <a class="btn soft" href="https://console.firebase.google.com/project/crodytolaunchingsoon/database" target="_blank" rel="noopener noreferrer">Open Firebase Console</a>
+    ${button('Retry accept','retry-accept-request','primary')}
+   </div>`;
   if(kind==='report')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Report user</h2><p>Describe the issue. Reports are sent privately for review.</p><form class="stack-form" data-form="report"><label for="report-reason">Reason</label><textarea id="report-reason" name="reason" minlength="10" maxlength="500" rows="4" placeholder="Tell us what happened…" required></textarea><button type="submit" class="btn danger full">Submit report</button></form>`;
   if(kind==='create-status'){
    const audience={friends:'All friends',close:'Close friends',selected:'Only selected friends'}[S.statusPrivacy?.audience||'friends']||'All friends';
@@ -722,7 +729,33 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='toggle-discovery')return action(el,async()=>{const enabled=!S.profile.discoverable;await api.setDiscovery(enabled);S.profile=await api.getProfile();S.profiles[S.me.uid]=S.profile;drawSidebar();toast(enabled?'Mutual friend suggestions enabled':'Mutual friend suggestions disabled');});
   if(kind==='suggest-request')return action(el,async()=>{await api.friendRequest(uid);S.suggestions=S.suggestions.filter(s=>s.uid!==uid);drawSidebar();toast('Friend request sent!');});
   if(kind==='send-request')return action(el,async()=>{const result=await api.friendRequest(uid);showModal(null);toast(result.status==='already-friends'?'You are already friends.':result.status==='accepted'?'You are now friends!':'Friend request sent!')});
-  if(kind==='accept-request'||kind==='decline-request')return action(el,async()=>{await api.respondFriendRequest(uid,kind==='accept-request');toast(kind==='accept-request'?'Friend added!':'Request declined')});
+  if(kind==='retry-accept-request')return action(el,async()=>{
+   const sender=S.modal?.uid;
+   if(!sender)throw Error('Friend request is missing.');
+   try{
+    const result=await api.respondFriendRequest(sender,true);
+    delete S.requests[sender];
+    if(result?.chatId)S.friends[sender]??={chatId:result.chatId};
+    showModal(null);drawSidebar();updateNavBadges();toast('Friend added! You can now chat.');
+   }catch(error){
+    showModal('friend-accept-error',{uid:sender,reason:parseError(error)});
+    console.error('[Crodyto friend request retry]',error);
+   }
+  });
+  if(kind==='accept-request'||kind==='decline-request')return action(el,async()=>{
+   const accepting=kind==='accept-request';
+   try{
+    const result=await api.respondFriendRequest(uid,accepting);
+    delete S.requests[uid];
+    if(accepting&&result?.chatId)S.friends[uid]??={chatId:result.chatId};
+    drawSidebar();updateNavBadges();
+    toast(accepting?'Friend added! You can now chat.':'Request declined');
+   }catch(error){
+    if(!accepting)throw error;
+    showModal('friend-accept-error',{uid,reason:parseError(error)});
+    console.error('[Crodyto friend request accept]',error);
+   }
+  });
   if(kind==='chat-info')return showModal('chat-info');
   if(kind==='chat-notes')return extras.open('notes');
   if(kind==='chat-albums')return extras.open('albums');

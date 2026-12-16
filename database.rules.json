@@ -70,7 +70,7 @@
         ".write": "auth != null && !data.exists() && newData.hasChildren(['kind','createdBy','createdAt','updatedAt']) && newData.child('createdBy').val() === auth.uid && (newData.child('kind').val() === 'direct' || newData.child('kind').val() === 'group' || (newData.child('kind').val() === 'community' && $chat.beginsWith('community_')) || (newData.child('kind').val() === 'memo' && $chat === 'memo_' + auth.uid)) && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
         ".validate": "newData.hasChildren(['kind','createdBy','createdAt','updatedAt']) && newData.child('createdBy').isString() && newData.child('kind').isString()",
         "title": {
-          ".write": "auth != null && root.child('chats').child($chat).child('createdBy').val() === auth.uid && root.child('chats').child($chat).child('kind').val() === 'group' || root.child('chats').child($chat).child('kind').val() === 'community'",
+          ".write": "auth != null && root.child('chats').child($chat).child('createdBy').val() === auth.uid && (root.child('chats').child($chat).child('kind').val() === 'group' || root.child('chats').child($chat).child('kind').val() === 'community')",
           ".validate": "newData.isString() && newData.val().length <= 60"
         },
         "updatedAt": {
