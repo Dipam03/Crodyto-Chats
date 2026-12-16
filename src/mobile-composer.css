@@ -96,7 +96,7 @@
  .toast-host{bottom:max(12px,env(safe-area-inset-bottom));right:10px;left:10px}
 }
 @media(max-width:380px){
- .chat-header-actions .pin-chat{display:none}
+ /* Keep Pin available; the heading itself opens chat info on narrow screens. */
  .chat-header-actions .icon-button[data-action="chat-info"]{display:none}
  .chat-header-actions .icon-button{min-width:42px;min-height:44px}
  .mobile-back{min-width:44px;min-height:44px}
