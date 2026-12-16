@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,getDocs,setDoc,updateDoc,addDoc,collection,query,where,limit,orderBy} from 'firebase/firestore';
+import {doc,getDoc,getDocs,setDoc,updateDoc,addDoc,collection,query,where,limit,orderBy,serverTimestamp} from 'firebase/firestore';
 const projectId='demo-crodyto-spark-test';
 const env=await initializeTestEnvironment({projectId,firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
 try{
@@ -64,6 +64,21 @@ try{
  await assertSucceeds(updateDoc(doc(alice,'chatRooms','testGroup'),{groupName:'Renamed team'}));
  await assertSucceeds(setDoc(doc(alice,'chatRooms','legacyRoom','calls','testCall'),{
   chatId:'legacyRoom',caller:'alice',callee:'bob',type:'audio',offer:'test SDP',status:'ringing',at:Date.now()
+ }));
+ // An online device can acknowledge call delivery; the caller cannot fake Ringing.
+ await assertFails(updateDoc(doc(alice,'chatRooms','legacyRoom','calls','testCall'),{deliveredAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(eve,'chatRooms','legacyRoom','calls','testCall'),{deliveredAt:serverTimestamp()}));
+ await assertSucceeds(updateDoc(doc(bob,'chatRooms','legacyRoom','calls','testCall'),{deliveredAt:serverTimestamp()}));
+ await assertSucceeds(updateDoc(doc(bob,'chatRooms','legacyRoom','calls','testCall'),{status:'ended',endReason:'declined',endedAt:Date.now()}));
+ await assertSucceeds(setDoc(doc(alice,'chatRooms','legacyRoom','calls','testAnswered'),{
+  chatId:'legacyRoom',caller:'alice',callee:'bob',type:'audio',offer:'test SDP',status:'ringing',at:Date.now(),expiresAt:Date.now()+90000
+ }));
+ await assertFails(updateDoc(doc(alice,'chatRooms','legacyRoom','calls','testAnswered'),{status:'answered',answer:'spoofed SDP'}));
+ await assertSucceeds(updateDoc(doc(bob,'chatRooms','legacyRoom','calls','testAnswered'),{status:'answered',answer:'real answer SDP'}));
+ await assertFails(updateDoc(doc(bob,'chatRooms','legacyRoom','calls','testAnswered'),{status:'ended',endReason:'busy',endedAt:Date.now()}));
+ await assertSucceeds(updateDoc(doc(alice,'chatRooms','legacyRoom','calls','testAnswered'),{status:'ended',endReason:'ended',endedAt:Date.now()}));
+ await assertFails(setDoc(doc(alice,'chatRooms','legacyRoom','calls','testFakedDelivery'),{
+  chatId:'legacyRoom',caller:'alice',callee:'bob',type:'audio',offer:'test SDP',status:'ringing',at:Date.now(),deliveredAt:serverTimestamp()
  }));
  await assertFails(setDoc(doc(eve,'chatRooms','legacyRoom','calls','bad'),{
   chatId:'legacyRoom',caller:'eve',callee:'bob',type:'audio',offer:'test',status:'ringing',at:Date.now()
