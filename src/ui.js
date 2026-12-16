@@ -609,12 +609,80 @@ export function createUI(root,api,{demo=false}={}){
   await FileSharer.save({filename:safe,contentType:mime,base64Data:data,android:{saveDirectory:directory,relativePath:'Crodyto Chats'}});
   toast('File saved to device');
  }
- async function uploadFile(file){if(!S.selected||S.uploading)return;
-  const type=file?.type?.split('/')[0];if(!isAllowedMedia(file)){toast('Choose a supported image, video or audio file. Free plan file size is limited.','error');return;}
-  const id=S.selected;S.uploading=true;const prog=$('upload-progress');if(prog)prog.hidden=false;
-  const fill=$('upload-fill');const label=$('upload-label');
-  try{const data=await api.uploadMedia(id,file,n=>{if(fill)fill.style.width=n+'%';if(label)label.textContent=`Uploading ${e(file.name)} · ${n}%`});await api.sendMessage(id,data);toast(`${type[0].toUpperCase()+type.slice(1)} sent`);}
-  catch(err){showError(err)}finally{S.uploading=false;if(prog)prog.hidden=true;if(fill)fill.style.width='0';if($('media-file'))$('media-file').value='';}
+ function clearPendingMedia(){
+  const old=S.pendingMedia;S.pendingMedia=null;
+  if(old?.url)URL.revokeObjectURL(old.url);
+  const host=$('pending-media');if(host)host.hidden=true;
+  for(const id of ['pending-media-image','pending-media-video']){
+   const node=$(id);if(node){node.hidden=true;node.removeAttribute('src');if(node.tagName==='VIDEO')node.load();}
+  }
+  const icon=$('pending-media-icon');if(icon)icon.hidden=true;
+  const chooser=$('media-file');if(chooser)chooser.value='';
+  const input=$('message-input');if(input)input.placeholder='Type a message…';
+  const send=$('message-form')?.querySelector('.send-button');
+  if(send)send.setAttribute('aria-label','Send message');
+ }
+ function selectPendingMedia(file){
+  if(!S.selected||S.uploading)return;
+  if(!isAllowedMedia(file)){toast('Choose an image, video or audio file up to 25 MB.','error');return;}
+  const type=file.type.split('/')[0],limit=api.mediaLimitBytes||245*1024;
+  // Tiny RTDB videos, audio and GIFs only; larger photos are compressed upon Send.
+  if(file.size>limit&&(type!=='image'||file.type==='image/gif')){
+   toast('This file exceeds the free media limit (245 KB). Choose a smaller file.','error');return;
+  }
+  clearPendingMedia();
+  const url=(type==='image'||type==='video')?URL.createObjectURL(file):null;
+  S.pendingMedia={file,type,url,chatId:S.selected};
+  const host=$('pending-media');if(host)host.hidden=false;
+  const visual=$(type==='image'?'pending-media-image':type==='video'?'pending-media-video':'pending-media-icon');
+  if(visual){visual.hidden=false;if(url)visual.src=url;}
+  const name=$('pending-media-name');if(name)name.textContent=file.name;
+  const status=$('pending-media-summary');
+  if(status)status.textContent=`${formatBytes(file.size)} · Not sent yet · Tap Send to share`;
+  const input=$('message-input');if(input)input.placeholder='Add a caption (optional)…';
+  const send=$('message-form')?.querySelector('.send-button');
+  if(send)send.setAttribute('aria-label','Send selected attachment');
+ }
+ async function uploadFile(file,{chatId=S.selected,caption='',draft=null}={}){
+  if(!chatId||S.uploading)return false;
+  const type=file?.type?.split('/')[0];
+  if(!isAllowedMedia(file)){toast('Choose a supported image, video or audio file.','error');return false;}
+  S.uploading=true;
+  const prog=$('upload-progress');if(prog&&S.selected===chatId)prog.hidden=false;
+  const fill=$('upload-fill'),label=$('upload-label');
+  const send=$('message-form')?.querySelector('.send-button');
+  const attach=$('message-form')?.querySelector('[data-action="attach"]');
+  const remove=$('pending-media')?.querySelector('[data-action="cancel-pending-media"]');
+  for(const button of [send,attach,remove])if(button)button.disabled=true;
+  try{
+   const data=await api.uploadMedia(chatId,file,n=>{
+    if(S.selected!==chatId)return;
+    if(fill)fill.style.width=n+'%';
+    if(label)label.textContent=`Uploading ${file.name} · ${n}%`;
+   });
+   await api.sendMessage(chatId,{...data,text:caption});
+   if(draft&&S.pendingMedia===draft)clearPendingMedia();
+   toast(`${type[0].toUpperCase()+type.slice(1)} sent`);
+   return true;
+  }catch(err){showError(err);return false;}
+  finally{
+   S.uploading=false;
+   if(prog)prog.hidden=true;
+   if(fill)fill.style.width='0';
+   for(const button of [send,attach,remove])if(button?.isConnected)button.disabled=false;
+  }
+ }
+ async function sendComposer(form){
+  if(S.uploading)return;
+  const draft=S.pendingMedia;
+  if(!draft)return sendText(form);
+  if(draft.chatId!==S.selected){toast('That attachment belongs to another conversation. Select it again.','error');return;}
+  const input=form.querySelector('#message-input'),caption=input?.value.trim()||'';
+  const sent=await uploadFile(draft.file,{chatId:draft.chatId,caption,draft});
+  if(sent&&input&&S.selected===draft.chatId&&input.value.trim()===caption){
+   input.value='';input.style.height='auto';
+   await api.setTyping(draft.chatId,false).catch(()=>{});
+  }
  }
  async function toggleRecorder(){
   if(recorder?.state==='recording'){recorder.stop();return;}
