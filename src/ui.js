@@ -945,7 +945,7 @@ export function createUI(root,api,{demo=false}={}){
   if(event.target.id==='message-input'&&S.selected){event.target.style.height='auto';event.target.style.height=Math.min(event.target.scrollHeight,148)+'px';clearTimeout(typingTimeout);api.setTyping(S.selected,true).catch(()=>{});typingTimeout=setTimeout(()=>api.setTyping(S.selected,false).catch(()=>{}),2200)}
  });
  root.addEventListener('keydown',event=>{
-  if(event.target.id==='message-input'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&!window.matchMedia('(pointer:coarse)').matches){event.preventDefault();$('message-form')?.requestSubmit();}
+  if(event.target.id==='message-input'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&!S.pendingMedia&&!window.matchMedia('(pointer:coarse)').matches){event.preventDefault();$('message-form')?.requestSubmit();}
   if(event.key==='Escape'&&extras.isOpen()){extras.close();return}
   if(event.key==='Escape'&&S.modal)closeOverlay();
  });
