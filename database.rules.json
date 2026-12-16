@@ -24,7 +24,8 @@
         ".read": "auth != null && auth.uid === $uid",
         "$sender": {
           ".write": "auth != null && ((auth.uid === $sender && auth.uid !== $uid && !data.exists() && newData.child('uid').val() === auth.uid && root.child('profiles').child(auth.uid).exists() && !root.child('blocked').child($uid).child(auth.uid).exists() && !root.child('blocked').child(auth.uid).child($uid).exists()) || (auth.uid === $uid && !newData.exists()))",
-          ".validate": "newData.hasChildren(['uid','name','username','at']) && newData.child('uid').val() === $sender && newData.child('at').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('name').val() === root.child('profiles').child($sender).child('name').val() && newData.child('username').val() === root.child('profiles').child($sender).child('username').val()"
+          ".validate": "newData.hasChildren(['uid','name','username','at']) && newData.child('uid').val() === $sender && newData.child('at').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('name').val() === root.child('profiles').child($sender).child('name').val() && newData.child('username').val() === root.child('profiles').child($sender).child('username').val()",
+          ".read": "auth != null && (auth.uid === $uid || auth.uid === $sender)"
         }
       }
     },
