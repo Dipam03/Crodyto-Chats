@@ -502,12 +502,16 @@ export function createUI(root,api,{demo=false}={}){
    </div>`;
   if(kind==='report')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Report user</h2><p>Describe the issue. Reports are sent privately for review.</p><form class="stack-form" data-form="report"><label for="report-reason">Reason</label><textarea id="report-reason" name="reason" minlength="10" maxlength="500" rows="4" placeholder="Tell us what happened…" required></textarea><button type="submit" class="btn danger full">Submit report</button></form>`;
   if(kind==='create-status'){
-   const audience={friends:'All friends',close:'Close friends',selected:'Only selected friends'}[S.statusPrivacy?.audience||'friends']||'All friends';
+   const statusSettings=S.statusPrivacy||{};
+   const audience={friends:'All friends',close:'Close friends',selected:'Only selected friends'}[statusSettings.audience||'friends']||'All friends';
+   const eligible=statusSettings.audience==='close'?statusSettings.closeFriends||[]:statusSettings.audience==='selected'?statusSettings.selectedFriends||[]:Object.keys(S.friends);
+   const eligibleCount=eligible.filter(uid=>S.friends[uid]).length;
    inner=`<div class="dialog-icon">${ico('status',24)}</div><h2>New status</h2><p>Share an update for 24 hours.</p>
     <div class="status-audience-strip">${ico('shield',18)} Audience: <strong>${audience}</strong> ${button('Change','status-privacy','soft')}</div>
     <form class="stack-form" data-form="create-status"><label for="status-text">Your update</label><textarea id="status-text" name="text" maxlength="550" rows="4" placeholder="What's happening?"></textarea>
     <label for="status-media">Photo or tiny video (free plan: under 245 KB)</label><input id="status-media" name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
     <small id="status-upload-label">Only your selected audience can view this.</small>
+    <p class="status-private-note" id="status-viewers-note">${eligibleCount?`Visible to ${eligibleCount} accepted friend${eligibleCount===1?'':'s'}.`:'No eligible friends yet — this status will be visible only to you. You can still post.'}</p>
     ${S.statusPrivacy?.audience==='friends'?'<label class="status-reshare-permission"><input type="checkbox" name="allowReshare"> Allow friends to reshare to other original viewers</label>':'<p class="status-private-note">Private-audience statuses cannot be reshared.</p>'}
     <button class="btn primary full" type="submit">${ico('plus',18)} Post status</button></form>`;
   }
@@ -735,7 +739,10 @@ export function createUI(root,api,{demo=false}={}){
       ...media,text,owner:S.me.uid,allowReshare,
       at:Date.now(),expiresAt:Date.now()+86400000
      };
-     showModal(null);setTab('status');toast('Status shared with your selected viewers');
+     showModal(null);setTab('status');
+     if(created.fanoutWarning)toast('Status saved, but some friends could not receive it. Check Firebase Realtime Database rules.','error');
+     else if(created.privateOnly)toast('Status posted privately — only you can see it until you have friends.');
+     else toast('Status shared with your selected viewers');
     }catch(err){
      if(label?.isConnected)label.textContent='Not posted · '+parseError(err);
      throw err;
