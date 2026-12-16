@@ -225,7 +225,9 @@ export function createUI(root,api,{demo=false}={}){
    <div class="settings-label">PREFERENCES</div><button class="settings-row" data-action="theme">${ico(S.theme==='dark'?'sun':'moon')}<span><b>Appearance</b><small>${S.theme==='dark'?'Dark mode':'Light mode'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="notifications">${ico('bell')}<span><b>Push notifications</b><small>Enable browser alerts</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="toggle-discovery">${ico('users')}<span><b>Mutual friend suggestions</b><small>${S.profile.discoverable?'On · Friends can suggest you':'Off · Your connections stay private'}</small></span>${ico('arrow',17)}</button>
-   <button class="settings-row" data-action="blocked-list">${ico('shield')}<span><b>Blocked users</b><small>Manage who can contact you</small></span>${ico('arrow',17)}</button>
+   <button class="settings-row" data-action="status-privacy">${ico('shield')}<span><b>Status privacy</b><small>Choose who can see your status</small></span>${ico('arrow',17)}</button>
+    <button class="settings-row" data-action="close-friends">${ico('heart')}<span><b>Close friends</b><small>Private audience list</small></span>${ico('arrow',17)}</button>
+    <button class="settings-row" data-action="blocked-list">${ico('shield')}<span><b>Blocked users</b><small>Manage who can contact you</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Crodyto Chats for Android (.apk)</small></span>${ico('arrow',17)}</button>
    <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
    <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Auth and Firestore rules protect access.</div></div>`;
@@ -312,6 +314,30 @@ export function createUI(root,api,{demo=false}={}){
   let inner='';const c=S.inbox[S.selected];
   if(kind==='add-friend')inner=`<div class="dialog-icon">${ico('userplus',24)}</div><h2>Find your people</h2><p>Search by their unique Crodyto username.</p><form class="stack-form" data-form="find-user"><label for="find-handle">Username</label><div class="input-prefix"><span>@</span><input id="find-handle" name="username" value="${e(payload.username||'')}" placeholder="username" minlength="3" maxlength="24" required></div><button class="btn primary full" type="submit">Search for user ${ico('search',18)}</button></form>${S.found?`<div class="found-person">${avatar(S.found.name,{path:S.found.avatarPath})}<span><b>${e(S.found.name)}</b><small>@${e(S.found.username)}</small></span>${button(`${ico('plus',16)} Add`,'send-request','primary',`data-uid="${e(S.found.uid)}"`)}</div>`:''}`;
   if(kind==='new-group')inner=`<div class="dialog-icon">${ico('group',24)}</div><h2>Create a group</h2><p>Bring your friends together in one space (up to 30 members).</p><form class="stack-form" data-form="new-group"><label for="group-title">Group name</label><input id="group-title" name="title" maxlength="60" placeholder="Weekend plans ✨" required minlength="2"><label>Invite friends</label><div class="people-picker">${Object.keys(S.friends).map(uid=>{const p=S.profiles[uid]||{};return `<label class="picker-row"><input type="checkbox" name="member" value="${e(uid)}">${avatar(p.name||'Friend',{path:p.avatarPath})}<span>${e(p.name||uid)}</span></label>`}).join('')||'<p>Add friends first before making a group.</p>'}</div><button type="submit" class="btn primary full">Create group ${ico('arrow',18)}</button></form>`;
+  if(kind==='account-menu')inner=`<section class="account-popover-header"><div class="account-profile-photo">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}</div><div><h2>${e(S.profile.name)}</h2><p>@${e(S.profile.username)}</p><small>${e(S.profile.bio||'Your Crodyto profile')}</small></div></section>
+    <div class="account-popover-actions"><button type="button" data-action="profile">${ico('edit',19)} Edit profile${ico('arrow',15)}</button>
+     <button type="button" data-action="status-privacy">${ico('shield',19)} Status privacy${ico('arrow',15)}</button>
+     <button type="button" data-action="close-friends">${ico('heart',19)} Close friends${ico('arrow',15)}</button>
+     <button type="button" data-action="my-status">${ico('status',19)} My status${ico('arrow',15)}</button>
+     <button type="button" data-action="account-settings">${ico('settings',19)} All settings${ico('arrow',15)}</button>
+     <button type="button" data-action="logout" class="account-danger">${ico('logout',19)} Sign out</button></div>`;
+  if(kind==='status-privacy'){
+   const setting=S.statusPrivacy||{audience:'friends',closeFriends:[],selectedFriends:[]};
+   const friends=Object.keys(S.friends);
+   inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Who can see my status?</h2><p>New statuses use this audience. Existing statuses keep their original viewers.</p>
+    <form class="stack-form" data-form="status-privacy"><fieldset class="status-privacy-choices"><legend>My status audience</legend>
+     ${[['friends','All friends','All accepted friends'],['close','Close friends','Only your close friends'],['selected','Only selected friends','Only the people you check below']].map(([value,label,description])=>`<label class="privacy-choice"><input type="radio" name="audience" value="${value}" ${setting.audience===value?'checked':''}><span><b>${label}</b><small>${description}</small></span></label>`).join('')}
+    </fieldset><div class="privacy-friend-heading"><b>Selected friends</b><small>Used only for “Only selected friends”.</small></div>
+    <div class="privacy-people">${friends.map(id=>{const p=S.profiles[id]||{};return `<label class="privacy-person"><input type="checkbox" name="selectedFriend" value="${e(id)}" ${setting.selectedFriends.includes(id)?'checked':''}>${avatar(p.name||'Friend',{path:p.avatarPath})}<span>${e(p.name||'Friend')}</span></label>`}).join('')||'<p>Add a friend first to choose viewers.</p>'}</div>
+    <button type="submit" class="btn primary full">Save status privacy</button></form>`;
+  }
+  if(kind==='close-friends'){
+   const setting=S.statusPrivacy||{audience:'friends',closeFriends:[],selectedFriends:[]};
+   const friends=Object.keys(S.friends);
+   inner=`<div class="dialog-icon">${ico('heart',24)}</div><h2>Close friends</h2><p>Your close-friends list is private. Select who can see close-friends statuses.</p>
+    <form class="stack-form" data-form="close-friends"><div class="privacy-people">${friends.map(id=>{const p=S.profiles[id]||{};return `<label class="privacy-person"><input type="checkbox" name="closeFriend" value="${e(id)}" ${setting.closeFriends.includes(id)?'checked':''}>${avatar(p.name||'Friend',{path:p.avatarPath})}<span>${e(p.name||'Friend')}</span></label>`}).join('')||'<p>No friends yet. Add friends to make a close list.</p>'}</div>
+    <button type="submit" class="btn primary full">Save close friends</button></form>`;
+  }
   if(kind==='profile')inner=`<div class="dialog-icon">${ico('edit',24)}</div><h2>Edit your profile</h2><p>Show friends a little about yourself.</p><form class="stack-form" data-form="profile"><div class="profile-preview">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}<div><label class="btn soft file-picker">${ico('image',17)} Change photo<input id="avatar-file" type="file" accept="image/*" hidden></label><small>JPG, PNG or WebP · 5 MB max</small></div></div><label for="profile-name">Display name</label><input id="profile-name" name="name" maxlength="60" minlength="2" required value="${e(S.profile.name)}"><label for="profile-bio">About me</label><textarea id="profile-bio" name="bio" maxlength="180" rows="3" placeholder="A little about you…">${e(S.profile.bio||'')}</textarea><p class="locked-username">${ico('lock',14)} Username: @${e(S.profile.username)} (cannot be changed)</p><button class="btn primary full" type="submit">Save profile</button></form>`;
   if(kind==='message'){
    const m=S.messages.find(m=>m.id===payload.messageId);if(!m)return showModal(null);
@@ -438,6 +464,14 @@ export function createUI(root,api,{demo=false}={}){
     if(file){const label=$('status-upload-label');media=await api.uploadStatus(file,n=>{if(label)label.textContent=`Uploading ${n}%`});}
     await api.createStatus({...media,text});showModal(null);setTab('status');toast('Status shared with your friends');
    }
+   if(type==='status-privacy'){
+    S.statusPrivacy=await api.saveStatusPrivacy({...S.statusPrivacy,audience:String(values.get('audience')||'friends'),selectedFriends:values.getAll('selectedFriend')});
+    showModal(null);drawSidebar();toast('Status audience updated.');
+   }
+   if(type==='close-friends'){
+    S.statusPrivacy=await api.saveStatusPrivacy({...S.statusPrivacy,closeFriends:values.getAll('closeFriend')});
+    showModal(null);drawSidebar();toast('Close friends updated.');
+   }
    if(type==='send-message')await sendText(form);
    if(type==='find-user'){S.found=await api.searchUser(normalizeUsername(values.get('username')));if(!S.found)toast('No user found with that username.');showModal('add-friend',{username:values.get('username')});}
    if(type==='new-group'){const ids=values.getAll('member');if(!ids.length)throw Error('Select at least one friend.');const created=await api.createGroup(values.get('title'),ids);showModal(null);setTab('chats');toast('Group created');if(created.chatId&&S.inbox[created.chatId])openChat(created.chatId);}
@@ -458,6 +492,12 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='filter'){S.filter=el.dataset.filter;drawSidebar();return}
   if(kind==='back')return goBack();
   if(kind==='open-chat')return action(el,()=>openChat(id));
+  if(kind==='account-menu')return showModal('account-menu');
+  if(kind==='account-settings'){showModal(null);setTab('settings');return;}
+  if(kind==='my-status'){showModal(null);setTab('status');showModal('view-status',{uid:S.me.uid});return;}
+  if(kind==='status-privacy'||kind==='close-friends')return action(el,async()=>{
+   S.statusPrivacy=await api.getStatusPrivacy();showModal(kind);
+  });
   if(kind==='create-status')return showModal('create-status');
   if(kind==='view-status'){
    const owner=uid,items=liveStatusItems(owner);
