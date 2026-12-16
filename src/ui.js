@@ -187,7 +187,7 @@ export function createUI(root,api,{demo=false}={}){
     if(S.tab==='status'){drawSidebar();drawMain();}
    }));
   }
-  statusSubs.push(api.watchStatusViews((data,err)=>{if(!err){S.statusViews=data||{};if(S.tab==='status')drawSidebar();}}));
+  statusSubs.push(api.watchStatusViews((data,err)=>{if(!err){S.statusViews=data||{};if(S.tab==='status')drawSidebar();if(S.modal?.kind==='view-status'&&S.modal.uid===S.me.uid)for(const item of liveStatusItems(S.me.uid))syncStatusPullup(item.id);}}));
   if(api.watchStatusActivity)statusSubs.push(api.watchStatusActivity(activity=>{
    S.statusActivity=activity||{likes:{},comments:{}};
    for(const item of liveStatusItems(S.me.uid)){
@@ -195,10 +195,41 @@ export function createUI(root,api,{demo=false}={}){
     const comments=Object.entries(S.statusActivity.comments?.[id]||{}).map(([key,v])=>({id:key,...v})).sort((a,b)=>a.at-b.at);
     S.statusEngagement[S.me.uid+':'+id]={likes,comments};
     updateStatusCount(S.me.uid,id);
+    syncStatusPullup(id);
    }
    if(S.modal?.kind==='status-activity')showModal('status-activity');
   }));
  }
+ // Show private viewers, hearts and replies inside the owner's status preview.
+ function statusPullupData(id){const d=S.statusEngagement[S.me.uid+':'+id]||{likes:[],comments:[]};return {views:Object.entries(S.statusViews[id]||{}),likes:d.likes||[],comments:d.comments||[]};}
+ function statusPullupMarkup(id){
+  const {views,likes,comments}=statusPullupData(id);
+  const profile=(uid,name)=>S.profiles[uid]||{name};
+  const viewerRows=views.map(([uid,at])=>{const p=profile(uid,'Viewer');return `<div class="status-pullup-person">${avatar(p.name,{path:p.avatarPath})}<span><b>${e(p.name)}</b><small>${timeAgo(at)}</small></span></div>`}).join('');
+  const likedRows=likes.map(p=>{const member=profile(p.uid,'Friend');return `<div class="status-pullup-person">${avatar(member.name,{path:member.avatarPath})}<span><b>${e(member.name)}</b><small>Liked · ${timeAgo(p.at)}</small></span>${ico('heart',17)}</div>`}).join('');
+  const replyRows=comments.map(c=>{const p=profile(c.author,'Friend');return `<div class="status-pullup-reply">${avatar(p.name,{path:p.avatarPath})}<div><b>${e(p.name)}</b><small>${timeAgo(c.at)}</small><p>${e(c.text)}</p>${c.chatId?button('Open chat','open-status-reply-chat','soft',`data-id="${e(c.chatId)}"`):''}</div></div>`}).join('');
+  return `<div class="status-pullup-counts"><span>${ico('eye',17)} <b>${views.length}</b> views</span><span>${ico('heart',17)} <b>${likes.length}</b> likes</span><span>${ico('chat',17)} <b>${comments.length}</b> replies</span></div><section class="status-pullup-section"><h3>${ico('eye',16)} Viewed by</h3>${viewerRows||'<p class="status-pullup-empty">No views yet</p>'}</section><section class="status-pullup-section"><h3>${ico('heart',16)} Likes</h3>${likedRows||'<p class="status-pullup-empty">No likes yet</p>'}</section><section class="status-pullup-section"><h3>${ico('chat',16)} Replies</h3>${replyRows||'<p class="status-pullup-empty">No replies yet</p>'}</section>`;
+ }
+ function syncStatusPullup(id){
+  if(S.modal?.kind!=='view-status'||S.modal.uid!==S.me.uid)return;
+  const panel=[...root.querySelectorAll('.status-pullup')].find(el=>el.dataset.statusId===id);if(!panel)return;
+  const data=statusPullupData(id),summary=panel.querySelector('.status-pullup-summary'),content=panel.querySelector('.status-pullup-content');
+  if(summary)summary.textContent=`${data.views.length} views · ${data.likes.length} likes · ${data.comments.length} replies`;
+  if(content&&!content.hidden){content.innerHTML=statusPullupMarkup(id);fillAvatars(content);}
+ }
+ function toggleStatusPullup(id,expanded){
+  if(S.modal?.kind!=='view-status'||S.modal.uid!==S.me.uid)return;
+  const panel=[...root.querySelectorAll('.status-pullup')].find(el=>el.dataset.statusId===id);if(!panel)return;
+  const handle=panel.querySelector('.status-pullup-handle'),content=panel.querySelector('.status-pullup-content');
+  if(!handle||!content)return;
+  panel.classList.toggle('expanded',expanded);handle.setAttribute('aria-expanded',String(expanded));content.hidden=!expanded;
+  if(expanded){
+   syncStatusPullup(id);
+   const data=statusPullupData(id),ids=[...new Set([...data.views.map(p=>p[0]),...data.likes.map(p=>p.uid),...data.comments.map(c=>c.author)])].filter(uid=>uid&&!S.profiles[uid]).slice(0,50);
+   Promise.all(ids.map(uid=>fetchProfile(uid).catch(()=>null))).then(()=>{if(handle.isConnected&&handle.getAttribute('aria-expanded')==='true')syncStatusPullup(id);});
+  }
+ }
+ let statusPullTouch=null;
  function liveStatusItems(owner){
   return Object.entries(S.statusByUser[owner]||{}).filter(([,x])=>x&&x.expiresAt>Date.now()).map(([id,x])=>({id,...x})).sort((a,b)=>a.at-b.at);
  }
@@ -709,6 +740,7 @@ export function createUI(root,api,{demo=false}={}){
   const data=await api.getStatusEngagement(owner,statusId);
   S.statusEngagement[owner+':'+statusId]=data;
   updateStatusCount(owner,statusId);
+  if(owner===S.me.uid)syncStatusPullup(statusId);
   if(S.modal?.kind==='status-comments'&&S.modal.owner===owner&&S.modal.statusId===statusId){
    const target=root.querySelector('.status-comments-list');
    if(target)target.innerHTML=data.comments.length?data.comments.map(c=>`<div class="status-comment"><b>${e(S.profiles[c.author]?.name||'Friend')}</b><p>${e(c.text)}</p><small>${timeAgo(c.at)}</small>${c.chatId?button('Open chat','open-status-reply-chat','soft',`data-id="${e(c.chatId)}"`):''}</div>`).join(''):'<p class="status-comments-empty">No replies yet.</p>';
