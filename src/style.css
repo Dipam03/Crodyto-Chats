@@ -21,3 +21,18 @@
 .status-welcome{max-width:620px;margin:auto;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 22px;min-height:65vh}.status-welcome-icon{display:grid;place-items:center;height:86px;width:86px;border-radius:28px;background:var(--brand-soft);color:var(--brand);margin-bottom:22px}.status-welcome h2{font-size:clamp(28px,3vw,42px);margin:14px 0}.status-welcome p{max-width:420px;color:var(--muted);line-height:1.7}.status-welcome small{color:var(--muted);margin-top:30px}.status-welcome-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 .status-viewer-title{display:flex;align-items:center;gap:13px;margin-bottom:20px}.status-viewer-title h2{margin:0 0 3px}.status-viewer-title p{margin:0;color:var(--muted);font-size:12px}.status-cards{display:flex;flex-direction:column;gap:15px;max-height:min(60dvh,680px);overflow-y:auto;padding:3px 4px 6px}.status-card{border:1px solid var(--border);background:var(--canvas);padding:16px;border-radius:18px;overflow:hidden}.status-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:11px}.status-card-head small,.status-card>small{font-size:11px;color:var(--muted)}.status-card-text{font-size:17px;font-weight:650;overflow-wrap:anywhere;white-space:normal;line-height:1.55;margin:10px 0 0}.status-attachment{display:block;width:100%;border-radius:14px;overflow:hidden;background:#0b1d34;min-height:140px}.status-attachment img,.status-attachment video{display:block;max-height:360px;width:100%;object-fit:contain}.status-cards+.btn{margin-top:15px}
 @media(max-width:560px){.status-welcome{min-height:50vh;padding:25px 15px}.status-welcome-actions{width:100%}.status-welcome-actions .btn{flex:1}.status-row{min-height:72px}}
+
+/* Mobile WebView polish and unobtrusive call banner */
+html,body,#app{max-width:100%;overscroll-behavior-x:none}
+.message-list{justify-content:flex-start}
+.message-list:before{content:'';margin-top:auto}
+.message-bubble,.message-cluster,.settings-row,.chat-heading,.request-details{min-width:0}
+.message-more{opacity:.85;min-width:44px;min-height:44px}
+.incoming-call-banner{position:fixed;z-index:89;top:max(12px,env(safe-area-inset-top));right:16px;width:min(450px,calc(100vw - 24px));display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);box-shadow:0 16px 45px #07132360;color:var(--ink);padding:14px;border-radius:18px}
+.incoming-call-avatar .avatar{width:44px;height:44px}
+.incoming-call-text{min-width:0;flex:1;display:grid;gap:4px}
+.incoming-call-text strong{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.incoming-call-text span{font-size:11px;color:var(--muted)}
+.incoming-call-actions{display:flex;justify-content:flex-end;gap:8px;width:100%}
+.incoming-call-actions .btn{min-width:106px;min-height:44px}
+@media(max-width:560px){.incoming-call-banner{top:max(8px,env(safe-area-inset-top));right:8px;width:calc(100vw - 16px)}.incoming-call-actions .btn{flex:1}.compose-tool{min-height:44px}.send-button{min-width:44px;min-height:44px}}

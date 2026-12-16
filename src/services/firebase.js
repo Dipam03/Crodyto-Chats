@@ -10,7 +10,7 @@ import {
  browserLocalPersistence, setPersistence
 } from 'firebase/auth';
 import {
- getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+ initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
  addDoc, onSnapshot, query, where, limit, orderBy, arrayUnion, arrayRemove,
  serverTimestamp, runTransaction, writeBatch
 } from 'firebase/firestore';
@@ -49,7 +49,7 @@ async function shrinkImage(file){
 
 export async function createService(){
  const app=initializeApp(firebaseConfig);
- const auth=getAuth(app),db=getFirestore(app);
+ const auth=getAuth(app),db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
  await setPersistence(auth,browserLocalPersistence);
  if(isSignInWithEmailLink(auth,location.href)){
   const email=localStorage.getItem('crodyto-email-link-pending')||window.prompt('Enter the email address that received the sign-in link:');
