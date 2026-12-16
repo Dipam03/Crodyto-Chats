@@ -48,3 +48,6 @@ jobs:
 
       - name: Test QR friend invites, Chat Notes, Polls, Albums, backup and Communities
         run: python tools/extras_smoke.py
+
+      - name: Verify friend request accept adds both the friend and chat
+        run: python tools/friend_request_smoke.py
