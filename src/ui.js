@@ -390,6 +390,17 @@ export function createUI(root,api,{demo=false}={}){
   // Only the backdrop itself should close, not clicks inside the dialog.
   host.querySelector('.modal-backdrop')?.addEventListener('click',event=>{if(event.target.classList.contains('modal-backdrop'))closeOverlay()});
   fillAvatars(host);resolveMedia(host);
+  if(kind==='view-status')for(const item of liveStatusItems(payload.uid).slice(0,24))
+   refreshStatusSocial(payload.uid,item.id).catch(err=>console.warn('Status engagement:',err?.code||err?.message));
+  if(kind==='status-comments'){
+   refreshStatusSocial(payload.owner,payload.statusId).catch(showError);
+  }
+  if(kind==='status-viewers'){
+   const unknown=Object.keys(S.statusViews[payload.statusId]||{}).filter(id=>!S.profiles[id]).slice(0,50);
+   if(unknown.length)Promise.all(unknown.map(fetchProfile)).then(()=>{
+    if(S.modal?.kind==='status-viewers'&&S.modal.statusId===payload.statusId)showModal('status-viewers',payload);
+   });
+  }
   host.querySelector('input:not([type="checkbox"]):not([type="file"]),textarea')?.focus({preventScroll:true});
  }
  function closeOverlay(){
@@ -439,6 +450,22 @@ export function createUI(root,api,{demo=false}={}){
   host.querySelector('[data-action="toggle-mic"]')?.classList.toggle('active',!!details.muted);
   host.querySelector('[data-action="toggle-camera"]')?.classList.toggle('active',!!details.cameraOff);
   // Ended/toast events are handled above, without re-creating the call screen.
+ }
+ async function refreshStatusSocial(owner,statusId){
+  if(!api.getStatusEngagement)return;
+  const data=await api.getStatusEngagement(owner,statusId);
+  S.statusEngagement[owner+':'+statusId]=data;
+  const social=[...root.querySelectorAll('.status-social')].find(el=>el.dataset.owner===owner&&el.dataset.id===statusId);
+  if(social){
+   const liked=data.likes.some(person=>person.uid===S.me.uid),like=social.querySelector('[data-action="status-like"]');
+   if(like){like.classList.toggle('liked',liked);like.setAttribute('aria-pressed',String(liked));}
+   const count=[...root.querySelectorAll('.status-social-count')].find(el=>el.dataset.owner===owner&&el.dataset.id===statusId);
+   if(count)count.textContent=`${data.likes.length} likes · ${data.comments.length} comments`;
+  }
+  if(S.modal?.kind==='status-comments'&&S.modal.owner===owner&&S.modal.statusId===statusId){
+   const target=root.querySelector('.status-comments-list');
+   if(target)target.innerHTML=data.comments.length?data.comments.map(c=>`<div class="status-comment"><b>${e(S.profiles[c.author]?.name||'Friend')}</b><p>${e(c.text)}</p><small>${timeAgo(c.at)}</small></div>`).join(''):'<p class="status-comments-empty">No comments yet. Be the first!</p>';
+  }
  }
  async function saveMedia(path,name){
   if(!path)throw Error('Media file is missing.');
@@ -490,7 +517,7 @@ export function createUI(root,api,{demo=false}={}){
     if(!file&&!text)throw Error('Write something or choose a photo/video.');
     let media={type:'text'};
     if(file){const label=$('status-upload-label');media=await api.uploadStatus(file,n=>{if(label)label.textContent=`Uploading ${n}%`});}
-    await api.createStatus({...media,text});showModal(null);setTab('status');toast('Status shared with your friends');
+    await api.createStatus({...media,text,allowReshare:values.get('allowReshare')==='on'});showModal(null);setTab('status');toast('Status shared with your selected viewers');
    }
    if(type==='status-privacy'){
     S.statusPrivacy=await api.saveStatusPrivacy({...S.statusPrivacy,audience:String(values.get('audience')||'friends'),selectedFriends:values.getAll('selectedFriend')});
@@ -499,6 +526,10 @@ export function createUI(root,api,{demo=false}={}){
    if(type==='close-friends'){
     S.statusPrivacy=await api.saveStatusPrivacy({...S.statusPrivacy,closeFriends:values.getAll('closeFriend')});
     showModal(null);drawSidebar();toast('Close friends updated.');
+   }
+   if(type==='status-comment'){
+    const {owner,statusId}=S.modal;await api.commentStatus(owner,statusId,values.get('text'));
+    await refreshStatusSocial(owner,statusId);showModal('status-comments',{owner,statusId});toast('Comment posted');
    }
    if(type==='send-message')await sendText(form);
    if(type==='find-user'){S.found=await api.searchUser(normalizeUsername(values.get('username')));if(!S.found)toast('No user found with that username.');showModal('add-friend',{username:values.get('username')});}
@@ -526,6 +557,19 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='status-privacy'||kind==='close-friends')return action(el,async()=>{
    S.statusPrivacy=await api.getStatusPrivacy();showModal(kind);
   });
+  if(kind==='status-like')return action(el,async()=>{
+   await api.likeStatus(el.dataset.owner,id);await refreshStatusSocial(el.dataset.owner,id);
+  });
+  if(kind==='status-comments'){showModal('status-comments',{owner:el.dataset.owner,statusId:id});return;}
+  if(kind==='status-reshare')return action(el,async()=>{
+   if(!confirm('Reshare this status only to friends who could already see the original?'))return;
+   await api.reshareStatus(el.dataset.owner,id);showModal(null);setTab('status');toast('Status reshared to eligible friends');
+  });
+  if(kind==='status-viewers'){
+   if(el.dataset.owner!==S.me.uid)return;
+   showModal('status-viewers',{statusId:id});return;
+  }
+  if(kind==='return-status'){showModal('view-status',{uid:el.dataset.owner});return;}
   if(kind==='create-status')return showModal('create-status');
   if(kind==='view-status'){
    const owner=uid,items=liveStatusItems(owner);
