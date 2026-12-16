@@ -164,7 +164,14 @@ export function createUI(root,api,{demo=false}={}){
    unsubs.push(api.online());
    calling=createCalling(api,S.me.uid,{onEvent:handleCallEvent});
    if(!navigator.onLine)showConnection();
-  }catch(err){showError(err);root.innerHTML=`<main class="boot-error"><h2>Could not load your account</h2><p>Check your Firebase Realtime Database security rules and Authentication login settings. No data was deleted.</p>${button('Retry','reload','primary')}${button('Sign out','logout')}</main>`;}
+  }catch(err){
+   showError(err);
+   root.innerHTML=`<main class="boot-error"><h2>Could not load your account</h2>
+   <p>${e(parseError(err))}</p>
+   <p>Your sign-in may have succeeded, but live Realtime Database security rules can still deny profile access. No data was deleted.</p>
+   <p><a href="https://console.firebase.google.com/project/crodytolaunchingsoon/database" target="_blank" rel="noopener noreferrer">Review Firebase Realtime Database rules</a></p>
+   ${button('Retry','reload','primary')}${button('Sign out','logout')}</main>`;
+  }
  }
  function refreshStatusSubscriptions(){
   unlisten(statusSubs);S.statusByUser={};
@@ -279,6 +286,7 @@ export function createUI(root,api,{demo=false}={}){
    <div class="settings-label">PREFERENCES</div><button class="settings-row" data-action="theme">${ico(S.theme==='dark'?'sun':'moon')}<span><b>Appearance</b><small>${S.theme==='dark'?'Dark mode':'Light mode'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="accent"><span class="line-accent-indicator">●</span><span><b>Chat colors</b><small>${S.accent==='mint'?'Mint green':'Crodyto blue'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="notifications">${ico('bell')}<span><b>Push notifications</b><small>Enable browser alerts</small></span>${ico('arrow',17)}</button>
+   <button class="settings-row" data-action="diagnose-connection">${ico('shield')}<span><b>Test Firebase connection</b><small>Check my profile, chats, friends and database permissions</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="toggle-discovery">${ico('users')}<span><b>Mutual friend suggestions</b><small>${S.profile.discoverable?'On · Friends can suggest you':'Off · Your connections stay private'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="status-privacy">${ico('shield')}<span><b>Status privacy</b><small>Choose who can see your status</small></span>${ico('arrow',17)}</button>
     <button class="settings-row" data-action="close-friends">${ico('heart')}<span><b>Close friends</b><small>Private audience list</small></span>${ico('arrow',17)}</button>
@@ -459,6 +467,17 @@ export function createUI(root,api,{demo=false}={}){
    const isVideo=payload.type==='video',label=payload.name||(isVideo?'Shared video':'Shared image');
    inner=`<div class="image-viewer-content">${isVideo?`<video data-media-path="${e(payload.path)}" controls playsinline autoplay preload="metadata" aria-label="${e(label)}"></video>`:`<img data-media-path="${e(payload.path)}" alt="${e(label)}">`}<p>${e(label)} · Press Back or Esc to return</p><button type="button" class="btn soft save-viewed-media" data-action="save-media" data-path="${e(payload.path)}" data-name="${e(label)}">${ico('download',18)} Save ${isVideo?'video':'photo'} to device</button></div>`;
   }
+   if(kind==='firebase-health'){
+    const report=payload.report||{},steps=Array.isArray(report.steps)?report.steps:[];
+    inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Firebase connection check</h2>
+     <p>${report.demo?'Preview mode — not connected to live Firebase.':report.healthy?'All checked Realtime Database operations passed.':'Some Firebase Realtime Database operations failed.'}</p>
+     <div class="info-list">${steps.map(step=>`<div class="info-person"><span>${step.ok?'✓':'✕'} ${e(step.name)}</span>
+      <small>${e(step.ok?'OK':step.reason||'Permission denied')}</small></div>`).join('')}</div>
+     ${report.demo?'':`<p>Project: ${e(report.projectId||'crodytolaunchingsoon')}</p>
+       ${report.healthy?'':`<p><b>Fix:</b> Back up the current Firebase rules, review the repo rules and publish the approved changes. GitHub Pages cannot publish RTDB rules.</p>
+       <a href="https://console.firebase.google.com/project/crodytolaunchingsoon/database" target="_blank" rel="noopener noreferrer" class="btn soft full">Open Firebase Rules</a>`}`}
+     ${button('Run test again','diagnose-connection','primary')}`;
+   }
    if(kind==='blocked-list')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Blocked users</h2><p>Unblock someone to allow new friend requests.</p><div class="info-list">${Object.keys(S.blocked).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'User')}<span>${e(S.profiles[uid]?.name||uid)}</span>${button('Unblock','unblock-user','soft',`data-uid="${e(uid)}"`)}</div>`).join('')||'<p>There are no blocked users.</p>'}</div>`;
   if(kind==='rename-group')inner=`<h2>Rename group</h2><p>Choose a name everyone will see.</p><form data-form="rename-group" class="stack-form"><label for="rename-title">Group name</label><input id="rename-title" name="title" maxlength="60" minlength="2" required value="${e(S.chatMeta.title||'')}"><button type="submit" class="btn primary full">Save group name</button></form>`;
   if(kind==='group-add')inner=`<h2>Invite group members</h2><p>Group admins can add friends.</p><form class="stack-form" data-form="group-add"><div class="people-picker">${Object.keys(S.friends).filter(uid=>!S.members[uid]).map(uid=>`<label class="picker-row"><input type="checkbox" name="member" value="${e(uid)}">${avatar(S.profiles[uid]?.name||uid)}<span>${e(S.profiles[uid]?.name||uid)}</span></label>`).join('')||'<p>Everyone you know is already in this group.</p>'}</div><button type="submit" class="btn primary full">Add members</button></form>`;
@@ -726,9 +745,13 @@ export function createUI(root,api,{demo=false}={}){
   });
   if(kind==='change-email'){S.otpStage='email';authScreen();return}
   if(kind==='resend-otp')return action(el,async()=>{await api.requestOtp(S.otpEmail);toast('Another code has been requested.');});
+  if(kind==='diagnose-connection')return action(el,async()=>{
+   const report=await api.diagnoseConnection();
+   showModal('firebase-health',{report});
+  });
   if(kind==='toggle-discovery')return action(el,async()=>{const enabled=!S.profile.discoverable;await api.setDiscovery(enabled);S.profile=await api.getProfile();S.profiles[S.me.uid]=S.profile;drawSidebar();toast(enabled?'Mutual friend suggestions enabled':'Mutual friend suggestions disabled');});
   if(kind==='suggest-request')return action(el,async()=>{await api.friendRequest(uid);S.suggestions=S.suggestions.filter(s=>s.uid!==uid);drawSidebar();toast('Friend request sent!');});
-  if(kind==='send-request')return action(el,async()=>{const result=await api.friendRequest(uid);showModal(null);toast(result.status==='already-friends'?'You are already friends.':result.status==='accepted'?'You are now friends!':'Friend request sent!')});
+  if(kind==='send-request')return action(el,async()=>{const result=await api.friendRequest(uid);showModal(null);toast(result.status==='already-friends'?'You are already friends.':result.status==='accepted'?'You are now friends!':result.status==='pending'?'Request already pending.':'Friend request sent!')});
   if(kind==='retry-accept-request')return action(el,async()=>{
    const sender=S.modal?.uid;
    if(!sender)throw Error('Friend request is missing.');
