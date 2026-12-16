@@ -315,6 +315,10 @@ export function createUI(root,api,{demo=false}={}){
  async function openChat(chatId){
   const c=S.inbox[chatId];if(!c){toast('Conversation not found.','error');return}
   const changedChat=S.selected!==chatId||S.tab!=='chats';
+  // Selecting the current conversation again should not flash a loading state or re-subscribe.
+  if(!changedChat){root.querySelector('.app-shell')?.classList.add('mobile-chat');return;}
+  const previousChat=S.selected;
+  if(previousChat){clearTimeout(typingTimeout);api.setTyping(previousChat,false).catch(()=>{});}
   unlisten(chatSubs);S.selected=chatId;S.messages=[];S.members={};S.chatMeta={};S.receipts={};S.typing={};S.presence=null;
   S.tab='chats';root.querySelectorAll('.rail-item').forEach(n=>n.classList.toggle('active',n.dataset.tab==='chats'));
   drawSidebar();drawMain();root.querySelector('.app-shell')?.classList.add('mobile-chat');
