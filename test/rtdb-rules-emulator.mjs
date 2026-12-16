@@ -266,6 +266,37 @@ try{
  await assertFails(eve.ref('chats/'+communityId+'/title').set('Hijacked'));
  await assertSucceeds(alice.ref('chats/'+communityId+'/title').set('Design Circle Updated'));
 
+ // Legacy interrupted acceptance: the recipient has already created the DM,
+ // one friend edge was written and the incoming request was removed.
+ // Recovery must restore only the matching reciprocal edge, never arbitrary friends.
+ const recoveryChat='dm_recovered',recoveryTime=Date.now();
+ await env.withSecurityRulesDisabled(async ctx=>{
+  await ctx.database().ref().update({
+   'profiles/mira':{uid:'mira',name:'Mira',username:'mira'},
+   'profiles/noah':{uid:'noah',name:'Noah',username:'noah'},
+   'chats/'+recoveryChat:{kind:'direct',createdBy:'mira',createdAt:recoveryTime,updatedAt:recoveryTime},
+   'members/'+recoveryChat:{mira:true,noah:true},
+   'friends/mira/noah':{chatId:recoveryChat,since:recoveryTime},
+   'userChats/mira/'+recoveryChat:{chatId:recoveryChat,kind:'direct',peerUid:'noah',updatedAt:recoveryTime},
+   'requests/mira/noah':null
+  });
+ });
+ const mira=env.authenticatedContext('mira').database();
+ const noah=env.authenticatedContext('noah').database();
+ await assertFails(eve.ref('friends/noah/mira').set({chatId:recoveryChat,since:recoveryTime}));
+ await assertFails(mira.ref('friends/noah/mira').set({chatId:'direct1',since:recoveryTime}));
+ await assertSucceeds(mira.ref('friends/noah/mira').set({chatId:recoveryChat,since:recoveryTime}));
+ await assertSucceeds(mira.ref('userChats/noah/'+recoveryChat).set({
+  chatId:recoveryChat,kind:'direct',peerUid:'mira',title:'Mira',updatedAt:recoveryTime
+ }));
+ const repaired=await assertSucceeds(noah.ref('friends/noah/mira').once('value'));
+ assert.equal(repaired.val().chatId,recoveryChat,'Interrupted acceptance can repair reciprocal friend link.');
+ await assertFails(eve.ref('friends/eve/noah').set({chatId:recoveryChat,since:recoveryTime}));
+ await assertSucceeds(noah.ref('messages/'+recoveryChat+'/recovered').set({
+  sender:'noah',type:'text',text:'Finally connected',at:Date.now()
+ }));
+ await assertSucceeds(mira.ref('messages/'+recoveryChat+'/recovered').once('value'));
+
  assert(true);
  console.log('PASS Realtime Database emulator: chats, receipts, privacy, blocked user, no impersonation');
 }finally{await env.cleanup()}
