@@ -17,16 +17,8 @@ with sync_playwright() as p:
    errors=[]
    page.on('pageerror',lambda e:errors.append(str(e)))
    page.goto(BASE,wait_until='domcontentloaded',timeout=30000)
-   try:
-    expect(page.locator('#signin-email')).to_be_visible(timeout=10000)
-   except Exception:
-    print('BROWSER STARTUP DIAGNOSTIC:', {'url':page.url,'body':page.locator('body').inner_text()[:1000],'errors':errors})
-    raise
-   page.get_by_label('Email address').fill('member@example.test')
-   page.get_by_role('button',name=re.compile('Send 6-digit code')).click()
-   page.get_by_label('6-digit verification code').fill('123456')
-   page.get_by_role('button',name=re.compile('Verify & sign in')).click()
    expect(page.locator('.app-shell')).to_be_visible(timeout=12000)
+   # Demo launches with a sample account already signed in.
    page.locator('[data-tab="status"]').first.click()
    expect(page.get_by_text('Share the little moments.')).to_be_visible()
    page.locator('[data-action="create-status"]').first.click()
@@ -41,7 +33,7 @@ with sync_playwright() as p:
    page.locator('#media-file').set_input_files(str(IMG))
    expect(page.locator('.image-attachment')).to_be_visible(timeout=10000)
    if errors: raise AssertionError(f"Browser errors ({'mobile' if mobile else 'desktop'}): {errors}")
-   print('PASS', 'mobile' if mobile else 'desktop', 'OTP demo, status, message, image attachment, no JS page errors')
+   print('PASS', 'mobile' if mobile else 'desktop', 'demo session, status, message, image attachment, no JS page errors')
    context.close()
  finally:
   browser.close()
