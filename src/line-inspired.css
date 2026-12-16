@@ -123,3 +123,14 @@
  .preview-banner{top:78px;right:14px;pointer-events:none}
  .preview-banner a{pointer-events:auto}
 }
+
+
+/* Repeated friend lookup supports narrow phones and long names without hiding withdrawal. */
+.found-person{flex-wrap:wrap}
+.found-person>span:nth-child(2){min-width:0;overflow-wrap:anywhere}
+.found-person>.btn{flex-shrink:0;min-height:44px;white-space:nowrap}
+.found-person>.friend-search-status{font-weight:700;color:var(--brand);white-space:nowrap}
+@media(max-width:560px){
+ .found-person>.btn{width:100%;margin-top:7px}
+ .found-person>.friend-search-status{width:100%;padding-top:5px}
+}
