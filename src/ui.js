@@ -60,7 +60,7 @@ const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'https:/
 const ORIGINAL_STICKERS=['🐻','🐱','🐼','🐸','🐶','🦊','🐧','🐰','🥳','😎','😍','😂','🥹','😭','😴','🤩','🫶','💚','💙','✨','🎉','💯','🔥','🚀'];
 
 export function createUI(root,api,{demo=false}={}){
- const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,foundStatus:'none',otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,pendingMedia:null,uploading:false,uploadProgress:0,incoming:null,callState:null,statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
+ const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,foundStatus:'none',otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,pendingMedia:null,uploading:false,uploadProgress:0,incoming:null,callState:null,statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},statusActivity:{likes:{},comments:{}},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
  let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null,busyInviteIds=new Set(),handledInviteIds=new Set();
  document.documentElement.dataset.theme=S.theme;
   document.documentElement.dataset.accent=S.accent;
@@ -91,7 +91,7 @@ export function createUI(root,api,{demo=false}={}){
   }
  });
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){clearPendingMedia();extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.found=null;S.foundStatus='none';S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
+ function cleanup(){clearPendingMedia();extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusActivity={likes:{},comments:{}};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.found=null;S.foundStatus='none';S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -187,6 +187,16 @@ export function createUI(root,api,{demo=false}={}){
    }));
   }
   statusSubs.push(api.watchStatusViews((data,err)=>{if(!err){S.statusViews=data||{};if(S.tab==='status')drawSidebar();}}));
+  if(api.watchStatusActivity)statusSubs.push(api.watchStatusActivity(activity=>{
+   S.statusActivity=activity||{likes:{},comments:{}};
+   for(const item of liveStatusItems(S.me.uid)){
+    const id=item.id,likes=Object.values(S.statusActivity.likes?.[id]||{});
+    const comments=Object.entries(S.statusActivity.comments?.[id]||{}).map(([key,v])=>({id:key,...v})).sort((a,b)=>a.at-b.at);
+    S.statusEngagement[S.me.uid+':'+id]={likes,comments};
+    updateStatusCount(S.me.uid,id);
+   }
+   if(S.modal?.kind==='status-activity')showModal('status-activity');
+  }));
  }
  function liveStatusItems(owner){
   return Object.entries(S.statusByUser[owner]||{}).filter(([,x])=>x&&x.expiresAt>Date.now()).map(([id,x])=>({id,...x})).sort((a,b)=>a.at-b.at);
@@ -198,7 +208,7 @@ export function createUI(root,api,{demo=false}={}){
  function drawStatusMain(){
   const main=$('conversation');if(!main)return;
   const count=statusRows().filter(x=>x.items.length).length;
-  main.innerHTML=`<div class="status-welcome"><span class="status-welcome-icon">${ico('status',38)}</span><span class="welcome-label">CRODYTO STATUS</span><h2>Share the little moments.</h2><p>Post a photo, video or thought. Your friends can see it for 24 hours.</p><div class="status-welcome-actions">${button(`${ico('plus',18)} Add my status`,'create-status','primary')}${button(`${ico('status',18)} View my status`,'view-status','soft',`data-uid="${e(S.me.uid)}"`)}</div><small>${count} people have active status updates. Only accepted friends can see yours.</small></div>`;
+  main.innerHTML=`<div class="status-welcome"><span class="status-welcome-icon">${ico('status',38)}</span><span class="welcome-label">CRODYTO STATUS</span><h2>Share the little moments.</h2><p>Post a photo, video or thought. Your friends can see it for 24 hours.</p><div class="status-welcome-actions">${button(`${ico('plus',18)} Add my status`,'create-status','primary')}${button(`${ico('status',18)} View my status`,'view-status','soft',`data-uid="${e(S.me.uid)}"`)}${button(`${ico('heart',18)} Status activity`,'status-activity','soft')}</div><small>${count} people have active status updates. Only accepted friends can see yours.</small></div>`;
  }
  function mountShell(){
   shell=true;
