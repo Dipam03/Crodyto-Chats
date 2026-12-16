@@ -374,7 +374,9 @@ export function createUI(root,api,{demo=false}={}){
   if(event==='streams'&&!host.firstElementChild||!host.firstElementChild){host.innerHTML=`<div class="call-overlay"><div class="call-view"><div class="call-top">${brand()}<b>Crodyto Calls</b></div><div class="call-video-grid"><video id="call-remote" autoplay playsinline></video><video id="call-local" autoplay playsinline muted></video></div><div class="call-footer"><div><b id="call-peer">${e(chatTitle(S.inbox[details.chatId])||'Calling…')}</b><p id="call-label">Connecting securely…</p></div><div class="call-buttons"><button class="call-control" type="button" data-action="toggle-mic" aria-label="Mute microphone">${ico('mic',22)}</button><button class="call-control" type="button" data-action="toggle-camera" aria-label="Toggle camera">${ico('video',22)}</button><button class="call-control hangup" type="button" data-action="end-call" aria-label="End call">${ico('phone',22)}</button></div></div></div></div>`}
   if(details.local&&$('call-local'))$('call-local').srcObject=details.local;
   if(details.remote&&$('call-remote'))$('call-remote').srcObject=details.remote;
-  const label={streams:details.direction==='incoming'?'Connecting…':'Calling…',calling:'Calling…',ringing:'Ringing…',connected:'Connected'}[event];if(label&&$('call-label'))$('call-label').textContent=label;
+  const label={streams:details.direction==='incoming'?'Connecting…':'Calling…',calling:'Calling…',ringing:'Ringing…',connected:'Connected'}[event]
+    ||(event==='status'&&['Connecting…','Reconnecting…'].includes(details.status)?details.status:null);
+   if(label&&$('call-label'))$('call-label').textContent=label;
   host.querySelector('[data-action="toggle-mic"]')?.classList.toggle('active',!!details.muted);
   host.querySelector('[data-action="toggle-camera"]')?.classList.toggle('active',!!details.cameraOff);
   // Ended/toast events are handled above, without re-creating the call screen.

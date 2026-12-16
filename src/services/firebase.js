@@ -330,10 +330,16 @@ export async function createService(){
    if(!call.deliveredAt)await updateDoc(ref,{deliveredAt:serverTimestamp()});
    return {ok:true};
   },
-  watchCall:(chatId,cb)=>{
+  watchCall:(chatId,cb,activeCallId='')=>{
+   // Watch the exact active call. A newer invitation in the same chat must
+   // never steal this listener and leave either peer stuck on a call screen.
    let stopIce=()=>{},lastId='',call=null,candidates={};
-   const stop=onSnapshot(query(collection(db,'chatRooms',chatId,'calls'),orderBy('at','desc'),limit(1)),snap=>{
-    const item=snap.docs[0];if(!item){call=null;cb(null);return;}
+   const source=activeCallId
+    ?doc(db,'chatRooms',chatId,'calls',activeCallId)
+    :query(collection(db,'chatRooms',chatId,'calls'),orderBy('at','desc'),limit(1));
+   const stop=onSnapshot(source,snap=>{
+    const item=activeCallId?(snap.exists()?snap:null):snap.docs[0];
+    if(!item){stopIce();stopIce=()=>{};call=null;cb(null);return;}
     if(item.id!==lastId){stopIce();lastId=item.id;candidates={};call={...item.data(),id:item.id};
      stopIce=onSnapshot(collection(db,'chatRooms',chatId,'calls',lastId,'candidates'),ice=>{
       const next={};for(const d of ice.docs){const x=d.data();if(!next[x.sender])next[x.sender]={};next[x.sender][d.id]=x.value;}

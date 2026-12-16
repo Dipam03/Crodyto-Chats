@@ -28,3 +28,17 @@ test('Missed calls timeout, and both sides stop on ended status',()=>{
  assert.match(ui,/api\.endCall\(offer\.chatId,offer\.callId,'busy'\)/);
  assert.match(ui,/api\.acknowledgeCall\(offer\.chatId,offer\.callId\)/);
 });
+
+test('active call binds to its own Firestore doc rather than newest call',()=>{
+ const service=read('src/services/firebase.js'),calling=read('src/calling.js');
+ assert.match(service,/watchCall:\(chatId,cb,activeCallId=''/);
+ assert.match(service,/activeCallId\s*\?doc\(db,'chatRooms',chatId,'calls',activeCallId\)/);
+ assert.match(calling,/\},callId\);/);
+ assert.match(calling,/\},incoming\.callId\);/);
+});
+test('Connected is emitted only by actual WebRTC connectionState',()=>{
+ const calling=read('src/calling.js');
+ assert.match(calling,/connection==='connected'\)emit\('connected'/);
+ assert.doesNotMatch(calling,/setRemoteDescription[^\n]*emit\('connected'/);
+ assert.match(calling,/emit\('status',\{status:'Connecting…'\}\)/);
+});

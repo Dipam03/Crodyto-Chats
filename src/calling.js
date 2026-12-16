@@ -23,7 +23,16 @@ export function createCalling(api,me,hooks={}){
   for(const track of local.getTracks())pc.addTrack(track,local);
   pc.ontrack=e=>{for(const t of e.streams[0]?.getTracks()||[e.track])remote.addTrack(t);emit('streams',{local,remote});};
   pc.onicecandidate=e=>{if(!e.candidate)return;const item=JSON.stringify(e.candidate.toJSON());if(callId)api.addCallCandidate(chatId,callId,item).catch(console.warn);else queued.push(item);};
-  pc.onconnectionstatechange=()=>{emit('status',{status:pc?.connectionState||'closed'});if(pc?.connectionState==='failed')emit('issue',{message:'Call connection failed. A TURN relay may be required for this network.'});};
+  pc.onconnectionstatechange=()=>{
+   const connection=pc?.connectionState;
+   if(connection==='connected')emit('connected',{});
+   else if(connection==='connecting')emit('status',{status:'Connecting…'});
+   else if(connection==='disconnected')emit('status',{status:'Reconnecting…'});
+   else if(connection==='failed'){
+    emit('issue',{message:'Call connection failed. A TURN relay may be required for this network.'});
+    void end();
+   }
+  };
   emit('streams',{local,remote});
  }
  async function flush(){const arr=queued;queued=[];for(const ice of arr)api.addCallCandidate(chatId,callId,ice).catch(console.warn);}
@@ -42,10 +51,13 @@ export function createCalling(api,me,hooks={}){
    if(currentDirection==='outgoing'&&call.deliveredAt&&!reportedDelivery){reportedDelivery=true;emit('ringing',{});}
    if(currentDirection==='outgoing'&&call.status==='answered'&&call.answer&&!pc.remoteDescription){
     clearTimeout(ringTimer);ringTimer=null;
-    try{await pc.setRemoteDescription({type:'answer',sdp:call.answer});emit('connected',{});}catch(err){emit('issue',{message:err.message});}
+    try{
+     await pc.setRemoteDescription({type:'answer',sdp:call.answer});
+     emit('status',{status:'Connecting…'});
+    }catch(err){emit('issue',{message:err.message});}
    }
-   await remoteCandidates(call);
-  });
+   try{await remoteCandidates(call)}catch(err){emit('issue',{message:err.message||'Unable to connect call.'})}
+  },callId);
  }
  async function start(id,type){
   await setup(type,'outgoing');chatId=id;
@@ -67,7 +79,7 @@ export function createCalling(api,me,hooks={}){
   const call=await new Promise((resolve,reject)=>{
    let stop=null;let done=false;
    const timeout=setTimeout(()=>{if(!done){done=true;stop?.();reject(Error('Call invitation expired.'));}},12000);
-   stop=api.watchCall(id,value=>{if(!done&&value?.id===incoming.callId){done=true;clearTimeout(timeout);stop?.();resolve(value);}});
+   stop=api.watchCall(id,value=>{if(!done&&value?.id===incoming.callId){done=true;clearTimeout(timeout);stop?.();resolve(value);}},incoming.callId);
   }).catch(err=>{cleanup();throw err});
   if(call.status!=='ringing') {cleanup();throw Error('This call is no longer ringing.');}
   try{
@@ -75,7 +87,7 @@ export function createCalling(api,me,hooks={}){
    await pc.setRemoteDescription({type:'offer',sdp:call.offer});
    const sdp=await pc.createAnswer();await pc.setLocalDescription(sdp);
    await api.answerCall(id,callId,pc.localDescription.sdp);
-   bind();await flush();await remoteCandidates(call);emit('connected',{});
+   bind();await flush();await remoteCandidates(call);emit('status',{status:'Connecting…'});
   }catch(err){cleanup();throw err;}
  }
  async function end(reason){const id=chatId,cid=callId;cleanup();if(id&&cid)try{await api.endCall(id,cid,reason)}catch(e){emit('issue',{message:'The other device may not have received the hang-up. Check your connection.'});console.warn(e)}}
