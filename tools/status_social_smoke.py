@@ -44,7 +44,7 @@ with sync_playwright() as p:
    expect(page.get_by_role('heading',name='Who liked my status')).to_be_visible()
    page.locator('[data-action="return-status"]:visible').first.click()
    page.locator('.status-social [data-action="status-comments"]').click()
-   expect(page.get_by_role('heading',name='Status comments')).to_be_visible()
+   expect(page.get_by_role('heading',name='Replies to my status')).to_be_visible()
    page.locator('#status-comment-text').fill('Great update!')
    page.locator('[data-form="status-comment"] [type="submit"]').click()
    expect(page.get_by_text('Great update!')).to_be_visible()
