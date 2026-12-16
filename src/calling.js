@@ -1,8 +1,9 @@
 import {canUseCalling} from './lib/utils.js';
+import {CALL_NO_ANSWER_MS} from './lib/call-state.js';
 
 /* Peer-to-peer WebRTC; TURN must be configured for reliable real-world mobile-network calls. */
 export function createCalling(api,me,hooks={}){
- let pc=null,local=null,remote=null,callId=null,chatId=null,unsubscribe=null;
+ let pc=null,local=null,remote=null,callId=null,chatId=null,unsubscribe=null,ringTimer=null,reportedDelivery=false;
  let currentType='audio',currentDirection='',muted=false,cameraOff=false;
  let queued=[],seen=new Set(),pendingRemote=[];
  const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]};
@@ -16,7 +17,7 @@ export function createCalling(api,me,hooks={}){
  const ensure=()=>{if(!canUseCalling())throw Error('Audio/video calling needs HTTPS, WebRTC, and microphone access.');};
  async function setup(type,dir){
   ensure();if(pc)throw Error('Another call is already active.');
-  currentType=type;currentDirection=dir;muted=false;cameraOff=false;
+  currentType=type;currentDirection=dir;muted=false;cameraOff=false;reportedDelivery=false;
   try{local=await navigator.mediaDevices.getUserMedia({audio:true,video:type==='video'});}catch(e){throw Error('Microphone or camera permission was denied.');}
   remote=new MediaStream();pc=new RTCPeerConnection(rtcConfig);
   for(const track of local.getTracks())pc.addTrack(track,local);
@@ -37,8 +38,10 @@ export function createCalling(api,me,hooks={}){
   unsubscribe?.();
   unsubscribe=api.watchCall(chatId,async call=>{
    if(!call||call.id!==callId||!pc)return;
-   if(call.status==='ended'){emit('ended',{remote:true});cleanup();return;}
-   if(currentDirection==='outgoing'&&call.answer&&!pc.remoteDescription){
+   if(call.status==='ended'){emit('ended',{reason:call.endReason||'ended',remote:true});cleanup();return;}
+   if(currentDirection==='outgoing'&&call.deliveredAt&&!reportedDelivery){reportedDelivery=true;emit('ringing',{});}
+   if(currentDirection==='outgoing'&&call.status==='answered'&&call.answer&&!pc.remoteDescription){
+    clearTimeout(ringTimer);ringTimer=null;
     try{await pc.setRemoteDescription({type:'answer',sdp:call.answer});emit('connected',{});}catch(err){emit('issue',{message:err.message});}
    }
    await remoteCandidates(call);
@@ -49,7 +52,13 @@ export function createCalling(api,me,hooks={}){
   try{
    const offer=await pc.createOffer();await pc.setLocalDescription(offer);
    const data=await api.startCall(id,type,pc.localDescription.sdp);callId=data.callId;
-   bind();await flush();emit('ringing',{});
+   bind();await flush();emit('calling',{});
+   const expectedId=callId;
+   ringTimer=setTimeout(()=>{
+    if(callId===expectedId&&currentDirection==='outgoing'&&pc&&!pc.remoteDescription){
+     emit('timeout',{});void end('missed');
+    }
+   },CALL_NO_ANSWER_MS);
   }catch(err){cleanup();throw err;}
  }
  async function answer(incoming){
@@ -69,8 +78,8 @@ export function createCalling(api,me,hooks={}){
    bind();await flush();await remoteCandidates(call);emit('connected',{});
   }catch(err){cleanup();throw err;}
  }
- async function end(){const id=chatId,cid=callId;cleanup();if(id&&cid)try{await api.endCall(id,cid)}catch(e){console.warn(e)}}
- function cleanup(){unsubscribe?.();unsubscribe=null;pc?.close();pc=null;local?.getTracks().forEach(t=>t.stop());local=null;remote=null;chatId=null;callId=null;queued=[];pendingRemote=[];seen=new Set();emit('idle',{});}
+ async function end(reason){const id=chatId,cid=callId;cleanup();if(id&&cid)try{await api.endCall(id,cid,reason)}catch(e){emit('issue',{message:'The other device may not have received the hang-up. Check your connection.'});console.warn(e)}}
+ function cleanup(){clearTimeout(ringTimer);ringTimer=null;reportedDelivery=false;unsubscribe?.();unsubscribe=null;pc?.close();pc=null;local?.getTracks().forEach(t=>t.stop());local=null;remote=null;chatId=null;callId=null;queued=[];pendingRemote=[];seen=new Set();emit('idle',{});}
  function toggleMute(){if(!local)return;muted=!muted;for(const t of local.getAudioTracks())t.enabled=!muted;emit('controls',{})}
  function toggleCamera(){if(!local)return;cameraOff=!cameraOff;for(const t of local.getVideoTracks())t.enabled=!cameraOff;emit('controls',{})}
  return {start,answer,end,cleanup,toggleMute,toggleCamera,state};
