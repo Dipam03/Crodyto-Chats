@@ -518,7 +518,16 @@ export function createUI(root,api,{demo=false}={}){
     if(!file&&!text)throw Error('Write something or choose a photo/video.');
     let media={type:'text'};
     if(file){const label=$('status-upload-label');media=await api.uploadStatus(file,n=>{if(label)label.textContent=`Uploading ${n}%`});}
-    await api.createStatus({...media,text,allowReshare:values.get('allowReshare')==='on'});showModal(null);setTab('status');toast('Status shared with your selected viewers');
+    const allowReshare=values.get('allowReshare')==='on';
+    const created=await api.createStatus({...media,text,allowReshare});
+    if(created?.statusId){
+     S.statusByUser[S.me.uid]??={};
+     S.statusByUser[S.me.uid][created.statusId]={
+      ...media,text,owner:S.me.uid,allowReshare,
+      at:Date.now(),expiresAt:Date.now()+86400000
+     };
+    }
+    showModal(null);setTab('status');toast('Status shared with your selected viewers');
    }
    if(type==='status-privacy'){
     S.statusPrivacy=await api.saveStatusPrivacy({...S.statusPrivacy,audience:String(values.get('audience')||'friends'),selectedFriends:values.getAll('selectedFriend')});
