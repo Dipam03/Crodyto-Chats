@@ -2,6 +2,7 @@
 """Exercise Crodyto chat extras on a running demo preview, mobile and desktop."""
 from playwright.sync_api import sync_playwright,expect
 import os
+import re
 BASE=os.environ.get('CRODYTO_SMOKE_URL','http://127.0.0.1:4173/?demo=1')
 with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -15,8 +16,8 @@ with sync_playwright() as p:
    expect(page.locator('.app-shell')).to_be_visible(timeout=15000)
    page.locator('[data-tab="home"]:visible').first.click()
    page.locator('[data-action="share-invite"]:visible').first.click()
-   expect(page.locator('#extras-qr-image')).to_have_attribute('src',r'^data:image/png;base64,',timeout=10000)
-   expect(page.locator('#extras-share-link')).to_have_value(r'(?=.*add=alexm)')
+   expect(page.locator('#extras-qr-image')).to_have_attribute('src',re.compile(r'^data:image/png;base64,'),timeout=10000)
+   expect(page.locator('#extras-share-link')).to_have_value(re.compile(r'.*add=alexm.*'))
    page.locator('[data-extra="close"]').click()
    expect(page.locator('.extras-overlay')).to_have_count(0)
    page.locator('.line-shortcuts [data-action="open-memo"]').click()
