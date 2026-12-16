@@ -7,8 +7,8 @@
   --brand-dark:#174cc3;
   --brand-soft:#e9f0ff;
   --ink:#172746;
-  --muted:#667893;
-  --hint:#90a0b6;
+  --muted:#566882;
+  --hint:#5a6e8b;
   --surface:#fff;
   --canvas:#f3f6fb;
   --chat-bg:#edf3fa;
@@ -316,3 +316,26 @@ button{transition:background-color .18s ease,box-shadow .18s ease,transform .18s
 :root[data-theme=dark] .header-tools .new-btn:hover,
 :root[data-theme=dark] .send-button:hover{background:#1b429a}
 .sidebar-kicker .brand-signal{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--brand);margin-right:8px;vertical-align:1px;box-shadow:0 0 0 3px var(--brand-soft)}
+
+/* Media lightbox and touch navigation: consistent sizing on Android and desktop. */
+.attachment-expand{
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;
+ width:max-content;min-width:108px;min-height:44px;margin:7px 0;
+ padding:9px 13px;border:1px solid var(--border);border-radius:12px;
+ background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:750;
+ cursor:pointer;touch-action:manipulation;
+}
+.attachment-expand:hover{background:var(--active)}
+.image-viewer-content video{
+ display:block;width:min(100%,980px);max-width:100%;max-height:calc(94dvh - 165px);
+ object-fit:contain;border-radius:12px;background:#040912;
+}
+.image-viewer-dialog .save-viewed-media{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:560px){
+ .image-viewer-content video{max-height:calc(100dvh - 180px);border-radius:8px}
+ .image-viewer-dialog .dialog-close{top:max(12px,env(safe-area-inset-top));right:12px}
+ .image-viewer-content{padding-top:max(56px,env(safe-area-inset-top))}
+ .attachment-expand{min-width:44px}
+ .chat-header-actions .icon-button,.mobile-back{flex-shrink:0}
+}
+@media(prefers-reduced-motion:reduce){.attachment-expand{transition:none}}

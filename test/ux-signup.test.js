@@ -30,7 +30,7 @@ test('friends-of-friends suggestions are opt-in and do not query private relatio
 test('image viewer opens media fullscreen, with back and Escape navigation',()=>{
  assert.match(ui,/data-action="view-media"/);
  assert.match(ui,/image-viewer-dialog/);
- assert.match(ui,/openMediaViewer\(path,name\)/);
+ assert.match(ui,/openMediaViewer\(path,name,type='image'\)/);
  assert.match(ui,/closeOverlay\(\)/);
  assert.match(ui,/popstate/);
  assert.match(css,/\.image-viewer-dialog/);
