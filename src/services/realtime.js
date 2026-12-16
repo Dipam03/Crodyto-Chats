@@ -210,8 +210,18 @@ export async function createService(){
    if(!accept){await remove(at('requests',recipient,sender));return {ok:true}}
    if(await isBlocked(sender))fail('Unblock this user before accepting.');
    const chatId='dm_'+pair(recipient,sender),now=Date.now();
-   const existing=await read('chats',chatId);
-   if(!existing)await set(at('chats',chatId),{kind:'direct',createdBy:recipient,createdAt:now,title:'',updatedAt:now});
+   // Non-members cannot read chats/<id> under RTDB rules. Own chat index is readable.
+   const ownIndex=await read('userChats',recipient,chatId);
+   if(!ownIndex){
+    try{
+     await set(at('chats',chatId),{kind:'direct',createdBy:recipient,createdAt:now,title:'',updatedAt:now});
+    }catch(err){
+     // A previous partial acceptance may already have created the chat.
+     // Retry only when the caller can READ and verify that exact direct chat.
+     const partial=await read('chats',chatId).catch(()=>null);
+     if(partial?.kind!=='direct')throw err;
+    }
+   }
    await update(ref(db),{
     ['members/'+chatId+'/'+recipient]:true,['members/'+chatId+'/'+sender]:true
    });

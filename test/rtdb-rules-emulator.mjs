@@ -147,6 +147,27 @@ try{
  await assertSucceeds(charlie.ref('messages/'+communityId+'/hello').set({sender:'charlie',type:'text',text:'Hi designers',at:Date.now()}));
  await assertFails(anon.ref('communityDirectory/evil').set({chatId:'evil',createdBy:'eve'}));
 
+
+ // Real client acceptance sequence, including the multi-location friendship transaction.
+ // The accepting user has a request but is not yet a chat member.
+ const dmId='dm_7xcharlie3xeve',acceptNow=Date.now();
+ await assertSucceeds(eve.ref('requests/charlie/eve').set({uid:'eve',name:'Eve',username:'eve',at:acceptNow}));
+ await assertFails(charlie.ref('chats/'+dmId).once('value'));
+ await assertSucceeds(charlie.ref('userChats/charlie/'+dmId).once('value'));
+ await assertSucceeds(charlie.ref('chats/'+dmId).set({kind:'direct',createdBy:'charlie',title:'',createdAt:acceptNow,updatedAt:acceptNow}));
+ await assertSucceeds(charlie.ref().update({
+  ['members/'+dmId+'/charlie']:true,['members/'+dmId+'/eve']:true
+ }));
+ await assertSucceeds(charlie.ref().update({
+  ['friends/charlie/eve']:{chatId:dmId,since:acceptNow},
+  ['friends/eve/charlie']:{chatId:dmId,since:acceptNow},
+  ['userChats/charlie/'+dmId]:{chatId:dmId,kind:'direct',peerUid:'eve',title:'Eve',lastText:'Say hello',updatedAt:acceptNow},
+  ['userChats/eve/'+dmId]:{chatId:dmId,kind:'direct',peerUid:'charlie',title:'Charlie',lastText:'Say hello',updatedAt:acceptNow},
+  ['requests/charlie/eve']:null
+ }));
+ await assertSucceeds(charlie.ref('messages/'+dmId+'/m1').set({sender:'charlie',type:'text',text:'Request accepted',at:Date.now()}));
+ await assertSucceeds(eve.ref('messages/'+dmId+'/m1').once('value'));
+
  assert(true);
  console.log('PASS Realtime Database emulator: chats, receipts, privacy, blocked user, no impersonation');
 }finally{await env.cleanup()}
