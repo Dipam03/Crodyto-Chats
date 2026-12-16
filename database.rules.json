@@ -24,7 +24,7 @@
         ".read": "auth != null && auth.uid === $uid",
         "$sender": {
           ".write": "auth != null && ((auth.uid === $sender && auth.uid !== $uid && !data.exists() && newData.child('uid').val() === auth.uid && root.child('profiles').child(auth.uid).exists() && !root.child('blocked').child($uid).child(auth.uid).exists() && !root.child('blocked').child(auth.uid).child($uid).exists()) || (auth.uid === $uid && !newData.exists()))",
-          ".validate": "newData.hasChildren(['uid','name','username','at']) && newData.child('uid').val() === $sender && newData.child('at').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 60"
+          ".validate": "newData.hasChildren(['uid','name','username','at']) && newData.child('uid').val() === $sender && newData.child('at').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('name').val() === root.child('profiles').child($sender).child('name').val() && newData.child('username').val() === root.child('profiles').child($sender).child('username').val()"
         }
       }
     },
@@ -139,7 +139,7 @@
       "$chat": {
         ".read": "auth != null && root.child('members').child($chat).child(auth.uid).val() === true",
         "$call": {
-          ".write": "auth != null && !data.exists() && root.child('members').child($chat).child(auth.uid).val() === true && newData.child('caller').val() === auth.uid && root.child('members').child($chat).child(newData.child('callee').val()).val() === true && newData.child('status').val() === 'ringing'",
+          ".write": "auth != null && !data.exists() && root.child('members').child($chat).child(auth.uid).val() === true && newData.child('caller').val() === auth.uid && root.child('members').child($chat).child(newData.child('callee').val()).val() === true && newData.child('status').val() === 'ringing' && root.child('chats').child($chat).child('kind').val() === 'direct'",
           ".validate": "newData.hasChildren(['caller','callee','chatId','offer','status','type','at']) && newData.child('chatId').val() === $chat && newData.child('offer').isString() && newData.child('offer').val().length <= 30000 && newData.child('caller').val() !== newData.child('callee').val()",
           "deliveredAt": {
             ".write": "auth != null && root.child('calls').child($chat).child($call).child('callee').val() === auth.uid && root.child('calls').child($chat).child($call).child('status').val() === 'ringing'",
@@ -211,7 +211,7 @@
         ".read": "auth != null && auth.uid === $owner",
         "$status": {
           "$viewer": {
-            ".write": "auth != null && auth.uid === $viewer && root.child('stories').child($owner).child($status).child('visibleTo').child($viewer).val() === true && root.child('stories').child($owner).child($status).child('expiresAt').val() > now",
+            ".write": "auth != null && auth.uid === $viewer && root.child('stories').child($owner).child($status).child('visibleTo').child($viewer).val() === true && root.child('stories').child($owner).child($status).child('expiresAt').val() > now && root.child('friends').child($owner).child($viewer).exists() && !root.child('blocked').child($owner).child($viewer).exists() && !root.child('blocked').child($viewer).child($owner).exists()",
             ".validate": "newData.isNumber() && newData.val() <= now + 10000"
           }
         }
@@ -240,7 +240,7 @@
         "$status": {
           ".read": "auth != null && (auth.uid === $owner || (root.child('stories').child($owner).child($status).child('visibleTo').child(auth.uid).val() === true && root.child('stories').child($owner).child($status).child('expiresAt').val() > now && root.child('friends').child($owner).child(auth.uid).exists() && !root.child('blocked').child($owner).child(auth.uid).exists() && !root.child('blocked').child(auth.uid).child($owner).exists()))",
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && (auth.uid === $owner || (root.child('stories').child($owner).child($status).child('visibleTo').child(auth.uid).val() === true && root.child('stories').child($owner).child($status).child('expiresAt').val() > now))",
+            ".write": "auth != null && auth.uid === $uid && (auth.uid === $owner || (root.child('stories').child($owner).child($status).child('visibleTo').child(auth.uid).val() === true && root.child('stories').child($owner).child($status).child('expiresAt').val() > now && root.child('friends').child($owner).child(auth.uid).exists() && !root.child('blocked').child($owner).child(auth.uid).exists() && !root.child('blocked').child(auth.uid).child($owner).exists()))",
             ".validate": "newData.child('uid').val() === $uid && newData.child('at').isNumber()"
           }
         }
@@ -251,7 +251,7 @@
         "$status": {
           ".read": "auth != null && (auth.uid === $owner || (root.child('stories').child($owner).child($status).child('visibleTo').child(auth.uid).val() === true && root.child('stories').child($owner).child($status).child('expiresAt').val() > now && root.child('friends').child($owner).child(auth.uid).exists() && !root.child('blocked').child($owner).child(auth.uid).exists() && !root.child('blocked').child(auth.uid).child($owner).exists()))",
           "$comment": {
-            ".write": "auth != null && !data.exists() && newData.child('author').val() === auth.uid && (auth.uid === $owner || (root.child('stories').child($owner).child($status).child('visibleTo').child(auth.uid).val() === true && root.child('stories').child($owner).child($status).child('expiresAt').val() > now))",
+            ".write": "auth != null && !data.exists() && newData.child('author').val() === auth.uid && (auth.uid === $owner || (root.child('stories').child($owner).child($status).child('visibleTo').child(auth.uid).val() === true && root.child('stories').child($owner).child($status).child('expiresAt').val() > now && root.child('friends').child($owner).child(auth.uid).exists() && !root.child('blocked').child($owner).child(auth.uid).exists() && !root.child('blocked').child(auth.uid).child($owner).exists()))",
             ".validate": "newData.child('author').isString() && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 350 && newData.child('at').isNumber()"
           }
         }
