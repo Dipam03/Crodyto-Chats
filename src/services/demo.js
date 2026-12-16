@@ -28,6 +28,7 @@ export async function createService(){
  const getInteraction=(owner,id)=>interactions[owner+':'+id]??={likes:[],comments:[]};
  const friends={maya:{chatId:'c1'},arjun:{chatId:'c2'},nina:{chatId:'c3'}};
  const requests={tara:{uid:'tara',name:'Tara Das',username:'taradas',at:now-30*60000}};
+ const outgoingRequests={};
  const blocked={};const urls={};const recipients={};
  const listeners={};let current={uid:'me',email:'demo@crodyto.test'},authCallback=null;
  const watch=(key,cb,read)=>{(listeners[key]??=new Set()).add(cb);queueMicrotask(()=>{if(listeners[key]?.has(cb))cb(read())});return()=>listeners[key]?.delete(cb)};
@@ -38,6 +39,7 @@ export async function createService(){
  const sleep=()=>new Promise(r=>setTimeout(r,150));
  const service={
   kind:'demo',
+  diagnoseConnection:async()=>({demo:true,healthy:false,steps:[{name:'Preview mode',ok:true,reason:'This preview does not connect to Firebase.'}]}),
   authChanged:cb=>{authCallback=cb;queueMicrotask(()=>cb(current));return()=>{authCallback=null}},
   requestOtp:async()=>{await sleep();return {ok:true,expiresIn:300}},
   verifyOtp:async(_email,code)=>{if(code!=='123456')throw Error('Preview OTP is 123456.');current={uid:'me',email:'demo@crodyto.test'};authCallback?.(current);},
@@ -51,7 +53,26 @@ export async function createService(){
   createProfile:({name,username})=>promise(()=>{profiles.me={uid:'me',name,username,bio:''};}),
   updateProfile:data=>promise(()=>{Object.assign(profiles.me,data)}),
   searchUser:username=>promise(()=>Object.values(profiles).find(p=>p.username===username.toLowerCase()&&p.uid!=='me')||null),
-  friendRequest:uid=>promise(()=>{if(blocked[uid])throw Error('User is blocked.');if(friends[uid])return {status:'already-friends'};return {status:'sent'}}),
+  getFriendRequestState:uid=>promise(()=>({
+   status:friends[uid]?'friends':requests[uid]?'incoming':outgoingRequests[uid]?'pending':'none'
+  })),
+  friendRequest:uid=>promise(()=>{
+   if(blocked[uid])throw Error('User is blocked.');
+   if(friends[uid])return {status:'already-friends'};
+   if(requests[uid]){
+    delete requests[uid];notify('requests');
+    const chatId='c-'+uid;friends[uid]={chatId};
+    chats[chatId]={chatId,kind:'direct',peerUid:uid,title:profiles[uid]?.name||'Friend',lastText:'Say hello 👋',updatedAt:Date.now()};
+    messages[chatId]=[];notify('friends');notify('inbox');
+    return {status:'accepted'};
+   }
+   if(outgoingRequests[uid])return {status:'pending'};
+   outgoingRequests[uid]={uid:'me',at:Date.now()};return {status:'sent'};
+  }),
+  withdrawFriendRequest:uid=>promise(()=>{
+   if(!outgoingRequests[uid])return {status:'none'};
+   delete outgoingRequests[uid];return {status:'withdrawn'};
+  }),
   respondFriendRequest:(uid,accept)=>promise(()=>{delete requests[uid];notify('requests');if(accept){const id=`c-${uid}`;friends[uid]={chatId:id};chats[id]={chatId:id,kind:'direct',peerUid:uid,title:profiles[uid].name,lastText:'Say hello 👋',updatedAt:now};messages[id]=[];notify('friends');notify('inbox')}return {ok:true}}),
   removeFriend:uid=>promise(()=>{const id=friends[uid]?.chatId;delete friends[uid];if(id)delete chats[id];notify('inbox');notify('friends')}),
   blockUser:(uid,active)=>promise(()=>{if(active)blocked[uid]=Date.now();else delete blocked[uid];notify('blocked')}),

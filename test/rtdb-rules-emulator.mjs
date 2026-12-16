@@ -74,7 +74,46 @@ try{
  await assertSucceeds(charlie.ref('profiles/charlie').set({uid:'charlie',name:'Charlie',username:'charlie',createdAt:Date.now()}));
  await assertFails(eve.ref('usernames/charlie').set('eve'));
  await assertFails(charlie.ref('profiles/alice').update({name:'Hacked'}));
+ // Sender can withdraw only their own request; can send again after withdrawal.
+ const outgoingPayload={uid:'charlie',name:'Charlie',username:'charlie',at:Date.now()};
+ await assertSucceeds(charlie.ref('requests/bob/charlie').set(outgoingPayload));
+ await assertSucceeds(charlie.ref('requests/bob/charlie').once('value'));
+ await assertFails(eve.ref('requests/bob/charlie').once('value'));
+ await assertFails(eve.ref('requests/bob/charlie').remove());
+ await assertSucceeds(charlie.ref('requests/bob/charlie').remove());
+ const withdrawn=await assertSucceeds(bob.ref('requests/bob/charlie').once('value'));
+ assert.equal(withdrawn.exists(),false,'withdrawn request is removed from recipient inbox');
+ await assertSucceeds(charlie.ref('requests/bob/charlie').set({...outgoingPayload,at:Date.now()}));
+ await assertFails(charlie.ref('requests/bob/charlie').set({...outgoingPayload,at:Date.now()}));
+ await assertSucceeds(charlie.ref('requests/bob/charlie').remove());
+ // Complete send → withdraw → send again → recipient accepts → both can message.
+ const acceptChat='dm_3xbob_7xcharlie',created=Date.now();
+ await assertSucceeds(charlie.ref('requests/bob/charlie').set({...outgoingPayload,at:created}));
+ await assertSucceeds(bob.ref('chats/'+acceptChat).set({kind:'direct',createdBy:'bob',title:'',createdAt:created,updatedAt:created}));
+ await assertSucceeds(bob.ref().update({
+  ['members/'+acceptChat+'/bob']:true,['members/'+acceptChat+'/charlie']:true
+ }));
+ await assertFails(eve.ref('friends/bob/charlie').set({chatId:acceptChat,since:created}));
+ await assertSucceeds(bob.ref().update({
+  ['friends/bob/charlie']:{chatId:acceptChat,since:created},
+  ['friends/charlie/bob']:{chatId:acceptChat,since:created},
+  ['userChats/bob/'+acceptChat]:{chatId:acceptChat,kind:'direct',peerUid:'charlie',updatedAt:created},
+  ['userChats/charlie/'+acceptChat]:{chatId:acceptChat,kind:'direct',peerUid:'bob',updatedAt:created},
+  ['requests/bob/charlie']:null
+ }));
+ const saved=await assertSucceeds(charlie.ref('friends/charlie/bob').once('value'));
+ assert.equal(saved.val().chatId,acceptChat);
+ const requestGone=await assertSucceeds(charlie.ref('requests/bob/charlie').once('value'));
+ assert.equal(requestGone.exists(),false);
+ await assertSucceeds(bob.ref('messages/'+acceptChat+'/thanks').set({sender:'bob',type:'text',text:'Accepted',at:Date.now()}));
+ await assertSucceeds(charlie.ref('messages/'+acceptChat+'/thanks').once('value'));
+
  await assertSucceeds(charlie.ref('requests/alice/charlie').set({uid:'charlie',name:'Charlie',username:'charlie',at:Date.now()}));
+ // A sender can check only their own outgoing request, never enumerate someone else's inbox.
+ await assertSucceeds(charlie.ref('requests/alice/charlie').once('value'));
+ await assertFails(eve.ref('requests/alice/charlie').once('value'));
+ await assertFails(charlie.ref('requests/alice').once('value'));
+
  await assertSucceeds(alice.ref('chats/direct2').set({kind:'direct',createdBy:'alice',createdAt:Date.now(),updatedAt:Date.now()}));
  await assertSucceeds(alice.ref('members/direct2/alice').set(true));
  await assertSucceeds(alice.ref('members/direct2/charlie').set(true));
