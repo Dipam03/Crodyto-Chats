@@ -29,7 +29,7 @@ with sync_playwright() as p:
    expect(page.locator('#message-input')).to_be_visible()
    page.locator('#message-input').fill('Browser smoke hello!')
    page.locator('form[data-form="send-message"]').evaluate('(node)=>node.requestSubmit()')
-   expect(page.get_by_text('Browser smoke hello!')).to_be_visible(timeout=8000)
+   expect(page.locator('#message-list .message-text').filter(has_text='Browser smoke hello!')).to_be_visible(timeout=8000)
    page.locator('#media-file').set_input_files(str(IMG))
    expect(page.locator('.image-attachment')).to_be_visible(timeout=10000)
    if errors: raise AssertionError(f"Browser errors ({'mobile' if mobile else 'desktop'}): {errors}")
