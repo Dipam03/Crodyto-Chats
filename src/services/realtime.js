@@ -304,9 +304,9 @@ export async function createService(){
    if(!['text','image','video','audio','sticker'].includes(type))fail('Unsupported message type.');
    if(type==='sticker'&&(!text||text.length>20))fail('Choose a sticker from the sticker tray.');
    if(type==='text'&&(!text||text.length>4000))fail('Message must contain 1–4000 characters.');
-   if(type!=='text'&&!data.path)fail('Attachment not found.');
-   const message={sender:mine(),type,text:type==='text'?text:'',at:now,
-    ...(type==='text'?{}:{path:data.path,mime:data.mime||'',fileName:data.fileName||'',size:data.size||0})};
+   if(['image','video','audio'].includes(type)&&!data.path)fail('Attachment not found.');
+   const message={sender:mine(),type,text:(type==='text'||type==='sticker')?text:'',at:now,
+    ...(['image','video','audio'].includes(type)?{path:data.path,mime:data.mime||'',fileName:data.fileName||'',size:data.size||0}:{})};
    const item=push(at('messages',chatId)),key=item.key;
    await set(item,message);
    const preview=type==='text'?text.slice(0,110):type==='sticker'?'Sticker '+text:'Shared '+type;
