@@ -214,19 +214,40 @@ export async function createService(){
    if(!id||id===mine())return null;
    return read('profiles',id);
   },
+  getFriendRequestState:async target=>{
+   const uid=mine();
+   if(!target||uid===target)return {status:'none'};
+   const friend=await read('friends',uid,target);
+   if(friend?.chatId)return {status:'friends',chatId:friend.chatId};
+   if(await read('requests',uid,target))return {status:'incoming'};
+   // Sender-only child read is authorized by rules even though the recipient
+   // owns the request inbox. Never enumerate another account's inbox.
+   const pending=await read('requests',target,uid);
+   return {status:pending?'pending':'none',sentAt:pending?.at||null};
+  },
+  withdrawFriendRequest:async target=>{
+   const uid=mine();
+   if(!target||uid===target)fail('Choose another user.');
+   const request=await read('requests',target,uid);
+   if(!request)return {status:'none'};
+   // A sender may remove only their own still-pending request.
+   await remove(at('requests',target,uid));
+   return {status:'withdrawn'};
+  },
   friendRequest:async target=>{
-   const id=mine();if(target===id)fail('You cannot add yourself.');
+   const uid=mine();
+   if(!target||target===uid)fail('You cannot add yourself.');
    if(await isBlocked(target))fail('Unblock this person first.');
-   if((await friends())[target])return {status:'already-friends'};
-   const reverse=await read('requests',id,target);
-   if(reverse){await service.respondFriendRequest(target,true);return {status:'accepted'};}
-   // Outgoing requests are readable only to the sender and recipient.
-   const outgoing=await read('requests',target,id).catch(error=>{
-    if(/permission[_-]denied/i.test(String(error?.code||'')+' '+String(error?.message||'')))return null;
-    throw error;
-   });
-   if(outgoing)return {status:'pending'};
-   await set(at('requests',target,id),{uid:id,name:(await read('profiles',id))?.name||'Friend',username:(await read('profiles',id))?.username||'',at:Date.now()});
+   const state=await service.getFriendRequestState(target);
+   if(state.status==='friends')return {status:'already-friends'};
+   if(state.status==='pending')return {status:'pending'};
+   if(state.status==='incoming'){
+    await service.respondFriendRequest(target,true);
+    return {status:'accepted'};
+   }
+   const profile=await read('profiles',uid);
+   if(!profile?.name||!profile?.username)fail('Finish your profile before adding friends.');
+   await set(at('requests',target,uid),{uid,name:profile.name,username:profile.username,at:Date.now()});
    return {status:'sent'};
   },
   respondFriendRequest:async(sender,accept)=>{
