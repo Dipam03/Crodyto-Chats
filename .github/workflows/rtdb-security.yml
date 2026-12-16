@@ -22,6 +22,6 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Install Firebase CLI and Rules Test SDK
-        run: npm install --no-fund --no-save firebase-tools@latest @firebase/rules-unit-testing
+        run: npm install --no-fund --no-save --legacy-peer-deps firebase-tools@latest @firebase/rules-unit-testing
       - name: Test Realtime Database security without production credentials
         run: npx firebase-tools emulators:exec --only database --project demo-crodyto "node test/rtdb-rules-emulator.mjs"
