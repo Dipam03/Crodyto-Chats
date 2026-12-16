@@ -37,13 +37,12 @@ with sync_playwright() as playwright:
     page.locator('[data-action="toggle-fullscreen"]').click()
     expect(page.locator('[data-action="toggle-fullscreen"]')).to_have_attribute('aria-pressed','false',timeout=5000)
    if height<=600:
-    page.locator('[data-tab="home"]:visible').first.click()
-    expect(page.locator('.line-home-feature-grid')).to_be_visible()
+    page.locator('[data-tab="chats"]:visible').first.click()
+    expect(page.locator('.sidebar .chat-list')).to_be_visible()
     assert page.evaluate("""() => {
-       const main=document.querySelector('.conversation');
-       const grid=document.querySelector('.line-home-feature-grid');
-       return getComputedStyle(main).overflowY==='auto' && grid.getBoundingClientRect().width > 300;
-     }"""),'Home dashboard should be scrollable on short laptop screens'
+       const side=document.querySelector('.sidebar-content');
+       return getComputedStyle(side).overflowY==='auto' && side.getBoundingClientRect().height > 0;
+     }"""),'Home chat inbox should be scrollable on short laptop screens'
    # Theme applies to every desktop pane, not only the sidebar.
    initial=page.evaluate("""() => ({
      rail:getComputedStyle(document.querySelector('.rail')).backgroundImage,
@@ -51,7 +50,8 @@ with sync_playwright() as playwright:
      chat:getComputedStyle(document.querySelector('.conversation')).backgroundColor,
      body:getComputedStyle(document.body).backgroundColor
    })""")
-   page.locator('[data-tab="settings"]:visible').first.click()
+   page.locator('[data-action="account-menu"]:visible').first.click()
+   page.locator('.dialog [data-action="account-settings"]').first.click()
    page.locator('[data-action="theme"]:visible').first.click()
    expect(page.locator('html')).to_have_attribute('data-theme','dark')
    dark=page.evaluate("""() => ({
