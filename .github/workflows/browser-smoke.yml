@@ -45,3 +45,6 @@ jobs:
 
       - name: Test status privacy, profile menu and social interactions on phones/desktop
         run: python tools/status_social_smoke.py
+
+      - name: Test QR friend invites, Chat Notes, Polls, Albums, backup and Communities
+        run: python tools/extras_smoke.py
