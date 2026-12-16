@@ -1,20 +1,18 @@
-# Crodyto Chats — Spark / Firestore Edition
+# Crodyto Chats — Firebase Realtime Database Edition
 
-**Domain-free messaging that uses the same Firebase project and collections as the original [Crodyto Vercel app](https://crodyto-chats.vercel.app/).** This release removes the requirement for Firebase Cloud Functions from the default web app. The website remains at https://dipam03.github.io/Crodyto-Chats/.
+**Database:** Firebase Realtime Database (RTDB). **Authentication:** Firebase Auth. **No MongoDB Atlas.** The live app imports `src/services/realtime.js`. The old Firestore implementation remains in `src/services/firebase.js` as a read-only code reference and is **not** used by the live application.
 
-## What changed
+Production website: https://dipam03.github.io/Crodyto-Chats/
 
-- **Sign in:** Email + password (existing accounts), new password registration, password reset. Optional Google and Firebase Email Link sign-in. **No 6-digit email OTP** unless a separately configured OTP service is added later.
-- **Data:** Directly uses Firebase **Cloud Firestore** instead of the newer Cloud Functions + Realtime Database service. Existing documents at `users/{uid}`, `chatRooms/{id}`, `chatRooms/{id}/messages/{id}` are recognized, so old profiles, direct chats, group chats and text messages are not intentionally migrated or overwritten.
-- **Friends/status/calls:** New Firestore collections for friend requests, user blocks, status/stories, media, and WebRTC call signaling. These require matching Firestore rules.
-- **Media:** On Spark, Firebase Cloud Storage cannot be used. New small media attachments are stored in restricted Firestore documents (440 KiB source-file cap; photos auto-compressed). **Normal large videos, high-quality media and full voice-note delivery are not supported on this free-plan fallback.** A paid/third-party object storage service is required for larger files.
-- **Notifications:** Browser-local notifications when the site is open and permission granted; **not background push**. WebRTC uses STUN unless you configure an external TURN relay, so cross-network calls are not guaranteed.
+## IMPORTANT: activate correct RTDB permissions
 
-**Important:** This is not an end-to-end encrypted messenger. Automated local/demo tests pass but live two-account Firebase integration, real calls, media delivery, and production rules have **not** been verified against your project. Do not market it as production-ready until tested.
+Publishing the frontend alone cannot make login, chats and status work if your live Realtime Database permissions still have writes denied. `database.rules.json` now contains least-privilege rules for profile, friend requests, chat membership, messages, status and calls. These **have not been applied automatically to your Firebase project**.
 
-## Start locally (Windows / VS Code)
+To activate the live app, **first export your Realtime Database data and make a full backup of your current live rules** in the [Firebase Console](https://console.firebase.google.com/project/crodytolaunchingsoon/database). Compare the live rules with `database.rules.json`, carefully merge any rules used by other apps, and publish the reviewed rules. Do **not** blindly replace the entire shared database ruleset or use public `".read":true` / `".write":true`.
 
-Install **Node.js 22 LTS**, extract the project to a new folder, then run:
+Firebase project: `crodytolaunchingsoon`. Database URL: `https://crodytolaunchingsoon-default-rtdb.asia-southeast1.firebasedatabase.app`.
+
+## Run locally
 
 ```powershell
 npm install
@@ -22,39 +20,52 @@ npm test
 npm run dev
 ```
 
-Open the local URL printed by Vite. Use `?demo=1` for an offline sample-data preview, or normal `/` for the real Firestore app. The HTML/CSS and live service use the same UI.
+Open the Vite URL in your browser. `?demo=1` runs a sample-only preview; without that flag, the app uses Firebase Auth + **Realtime Database**.
 
-## Mandatory one-time Firebase setup
+## Firebase Auth setup
 
-Read **[Spark Free Plan Setup](docs/FIREBASE-SPARK-SETUP.md)**. In the Firebase Console for project `crodytolaunchingsoon`:
+- Enable Email/Password in Firebase Authentication for existing accounts.
+- For new accounts, enable Email Link under Email/Password, and authorize `dipam03.github.io` in Firebase Authentication → Settings → Authorized domains.
+- Google popup login works on supported browsers if the Google provider is enabled and the domain is authorized. Native Android WebView Google popup needs a dedicated native auth integration and has **not** been verified.
+- Numeric six-digit OTP is not configured and cannot send mail without an email sender backend. The app uses Email Link instead.
 
-1. Authentication → Sign-in method → enable **Email/Password**. Existing passwords from the old app are preserved because this is the same Auth project.
-2. Verify that Firestore database is initialized and old collections still exist.
-3. **Back up and review your current Firestore Security Rules.** The proposed `firestore.rules` is intended for the new app but replaces the project's entire ruleset if published. Merge with rules for any other apps using this project.
-4. Only after review, publish rules in Firebase Console → Firestore Database → Rules (or deploy `firestore.rules` from your authenticated local CLI after backup).
-5. Test with two real accounts and verify chat access, friend requests, status privacy, media, audio/video call permissions and blocked-user behavior.
+## RTDB data layout
 
-**No need to run `tools/deploy-core.ps1` or upgrade to Blaze** for the basic Firestore-based app. GitHub Pages hosting does not require Vercel. Do not deploy the old `functions/` or `database.rules.json` for this edition.
+Existing RTDB paths are reused: `profiles`, `usernames`, `friends`, `requests`, `blocked`, `userChats`, `members`, `chats`, `messages`, `readReceipts`, `typing`, `presence`, `calls`, `userCalls`, `stories`, `statusViews`. New related paths: `statusPrivacy`, `statusFeeds`, `statusLikes`, `statusComments`, `crodytoMedia`.
 
-## Features and known limits
+The client **does not delete or migrate Firestore data**. Previous records stored only in Firestore will **not automatically appear** in the RTDB app; those records require a separate reviewed export/import migration before they can be used here. Previous RTDB chats remain in place.
 
-| Feature | Implementation | Real-world validation |
-|---|---|---|
-| Existing email/password users | Firebase Auth | Requires provider enabled; two-account test pending |
-| Friends, old direct chats, group conversations | Firestore `chatRooms`, new `friendRequests` | Local model tests; backend test pending |
-| Text, emoji, reactions, edit/delete/read status | Firestore messages | Local model tests; backend test pending |
-| Text/photo Status (24h display), viewers | Firestore statuses and views | Requires security rules; old expired status docs can persist until cleaned |
-| Audio/video calling | WebRTC + Firestore signaling | Browser permission / TURN network testing pending |
-| Small images, short audio/video | Firestore restricted media docs | 440 KiB limit, not a full storage service |
-| PWA and responsive layout | Vite + manifest/service worker | CI desktop/mobile demo smoke test |
+The free-plan fallback stores only **small media (245 KB maximum before encoding)** in RTDB. Larger photos are compressed. Full videos, reliable background push, and cross-network WebRTC calling require additional infrastructure or billing; do not assume these features work without device tests. RTDB isn't a production file-storage service.
 
-## Key files
+## Android
 
-- `src/services/firebase.js`: Firestore-only client service (no Cloud Functions calls).
-- `src/services/firestore-model.js`: conversion for original Firestore users/chats/messages.
-- `firestore.rules`: restrictive proposed rules. **Do not blindly overwrite your existing project rules.**
-- `docs/FIREBASE-SPARK-SETUP.md`: exact setup and risks.
-- `test/firestore-spark.test.js`: migration regression tests.
-- `functions/`, `database.rules.json`, `storage.rules`: **legacy optional server backend**; not used by this release's frontend, do not deploy on Spark.
+The main branch build workflow publishes a **debug APK**, not a Play Store release. New native code only appears after installing the latest APK.
 
-**No new domain is used or requested.**
+## Release checks
+
+Test with **two real accounts** after publishing *reviewed* RTDB rules:
+1. Existing user login, profile and old RTDB chats.
+2. New user Email Link verification → password setup → username profile creation.
+3. Find user → request → accept → send messages in both directions.
+4. Group chat, typing, read receipts, reactions and file attachment below 245 KB.
+5. Status privacy (all / close / selected) with one excluded friend.
+6. Incoming/outgoing calls, declined and ended calls on different networks, Android system Back and full-screen image/video return.
+
+Automated tests build and validate code, but do not establish that *your live Firebase rules* are deployed or that camera/microphone and push work on two physical devices.
+
+## LINE-inspired Crodyto experience (original UI)
+
+This design references common messenger workflows, but uses **Crodyto** branding and only original Unicode emoji-based stickers (no LINE artwork or logos).
+
+Implemented on the RTDB feature branch:
+- New **Home** with profile summary, shortcuts, friends, groups and Status access.
+- **Keep Memo**, a private self-chat for notes, photos and short messages.
+- Expressive emoji-based **sticker message** tray (24 original choices).
+- **Pinned chats**, sorted first in the list (device-local preferences).
+- In-conversation **Photos & Videos gallery** showing the latest loaded attachments.
+- User-selectable Mint green or Crodyto blue chat theme, plus existing light/dark setting.
+- Mobile and desktop layouts, Android Back to chats, and viewer Back to conversation.
+
+**Not yet equivalent to LINE's full product:** paid sticker marketplace, native QR friend discovery, group calls, interactive polls, linked chat notes, multi-device E2EE, reliable background push/calling, mini-apps, international payments and native screen-sharing. These are separate product features requiring data models, services, consent/security review and real-device QA. No completed implementation is claimed for them.
+
+Browser test: `python tools/line_smoke.py` against a running `?demo=1` preview. RTDB emulator tests also verify Keep Memo ownership and sticker access controls.

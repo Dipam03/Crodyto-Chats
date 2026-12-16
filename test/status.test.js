@@ -23,21 +23,11 @@ test('status: expired updates never appear in live list',()=>{
  const result=liveStatuses({a:{at:now-90_000_000,expiresAt:now-1},b:{at:now,expiresAt:now+1000}},now);
  assert.deepEqual(result.map(x=>x.id),['b']);
 });
-test('status: client writes denied and friends-only read',()=>{
- const rules=JSON.parse(readFileSync(new URL('../database.rules.json',import.meta.url)));
- assert.equal(rules.rules.stories.$owner['.write'],false);
- assert.match(rules.rules.stories.$owner['.read'],/friends/);
- const storage=readFileSync(new URL('../storage.rules',import.meta.url),'utf8');
- assert.match(storage,/match \/stories\/\{owner\}/);
- assert.match(storage,/statusReader\(owner\)/);
-});
+test('status: only owner can write and each reader needs a private audience',()=>{const r=JSON.parse(readFileSync(new URL('../database.rules.json',import.meta.url))).rules;assert.match(r.stories.$owner.$status['.write'],/auth.uid === \$owner/);assert.match(r.stories.$owner.$status['.read'],/visibleTo/);assert.match(r.statusFeeds.$viewer.$owner['.read'],/friends/);});
 
 import {parseError} from '../src/lib/utils.js';
 test('diagnostic: internal login failure indicates Firebase backend instead of a generic error',()=>{
  assert.match(parseError({code:'functions/internal',message:'internal'}),/Cloud Functions deployment/i);
  assert.match(parseError({code:'functions/not-found'}),/not deployed/i);
 });
-test('status: Firebase rules also forbid blocked users',()=>{
- const rule=JSON.parse(readFileSync(new URL('../database.rules.json',import.meta.url),'utf8')).rules.stories['$owner']['.read'];
- assert.match(rule,/blocked/);
-});
+test('status: RTDB rules deny users blocked on either side',()=>{const r=JSON.parse(readFileSync(new URL('../database.rules.json',import.meta.url),'utf8')).rules;assert.match(r.stories.$owner.$status['.read'],/blocked/);assert.match(r.statusFeeds.$viewer.$owner['.read'],/blocked/);});

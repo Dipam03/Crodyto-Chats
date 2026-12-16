@@ -6,6 +6,7 @@ import {Capacitor} from '@capacitor/core';
 import {App} from '@capacitor/app';
 
 const paths={
+ home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10z"/>',
  chat:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
  status:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -53,10 +54,13 @@ const brand=()=>`<div class="brand-mark" aria-hidden="true"><span>C</span></div>
 const dateLabel=at=>new Date(at||Date.now()).toLocaleDateString([],{month:'short',day:'numeric'});
 const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'https://github.com/Dipam03/Crodyto-Chats/releases/download/android-debug-latest/Crodyto-Chats-debug.apk';try{const p=new URL(url);return p.protocol==='https:'?p.href:'';}catch{return ''}};
 
+const ORIGINAL_STICKERS=['🐻','🐱','🐼','🐸','🐶','🦊','🐧','🐰','🥳','😎','😍','😂','🥹','😭','😴','🤩','🫶','💚','💙','✨','🎉','💯','🔥','🚀'];
+
 export function createUI(root,api,{demo=false}={}){
- const S={me:null,profile:null,tab:'chats',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
+ const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
  let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null,busyInviteIds=new Set(),handledInviteIds=new Set();
  document.documentElement.dataset.theme=S.theme;
+  document.documentElement.dataset.accent=S.accent;
  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;updateInstallVisibility()});
  window.addEventListener('appinstalled',()=>{installPrompt=null;toast('App installed!');updateInstallVisibility()});
  window.addEventListener('online',()=>{document.getElementById('connection-badge')?.remove();toast('Back online')});
@@ -75,7 +79,7 @@ export function createUI(root,api,{demo=false}={}){
  }
  const action=async(button,callback)=>{if(button?.disabled)return;button&&(button.disabled=true);try{await callback()}catch(err){showError(err)}finally{if(button?.isConnected)button.disabled=false}};
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';shell=false;S.active=false;}
+ function cleanup(){hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -144,7 +148,7 @@ export function createUI(root,api,{demo=false}={}){
    unsubs.push(api.online());
    calling=createCalling(api,S.me.uid,{onEvent:handleCallEvent});
    if(!navigator.onLine)showConnection();
-  }catch(err){showError(err);root.innerHTML=`<main class="boot-error"><h2>Could not load your account</h2>${button('Retry','reload','primary')}${button('Sign out','logout')}</main>`;}
+  }catch(err){showError(err);root.innerHTML=`<main class="boot-error"><h2>Could not load your account</h2><p>Check your Firebase Realtime Database security rules and Authentication login settings. No data was deleted.</p>${button('Retry','reload','primary')}${button('Sign out','logout')}</main>`;}
  }
  function refreshStatusSubscriptions(){
   unlisten(statusSubs);S.statusByUser={};
@@ -175,12 +179,12 @@ export function createUI(root,api,{demo=false}={}){
   shell=true;
   root.innerHTML=`<div class="app-shell" id="app-shell">
     <nav class="rail" aria-label="Main navigation"><div class="rail-logo" title="Crodyto Chats">${brand()}</div><div class="rail-nav">
-    ${navBtn('chat','chats','Chats')}${navBtn('status','status','Status')}${navBtn('users','friends','Friends')}${navBtn('userplus','requests','Requests')}${navBtn('settings','settings','Settings')}</div>
+    ${navBtn('home','home','Home')}${navBtn('chat','chats','Chats')}${navBtn('status','status','Status')}${navBtn('users','friends','Friends')}${navBtn('userplus','requests','Requests')}${navBtn('settings','settings','Settings')}</div>
     <div class="rail-bottom"><button class="rail-avatar" data-action="profile" aria-label="My profile">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button></div></nav>
     <aside class="sidebar"><header class="sidebar-header"><div><div class="sidebar-kicker"><span class="brand-signal" aria-hidden="true"></span>CRODYTO CHATS</div><h1 id="sidebar-title">Chats</h1></div><div class="header-tools"><button type="button" class="icon-button" title="Add friend" aria-label="Find a friend" data-action="find-friend">${ico('userplus')}</button><button type="button" class="icon-button new-btn" title="Create group" aria-label="New group" data-action="new-group">${ico('plus')}</button><button type="button" class="profile-inline profile-sidebar" data-action="account-menu" aria-label="My profile and privacy">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button></div></header><div id="sidebar-search-area"></div><div class="sidebar-content" id="sidebar-content"></div><div class="sidebar-foot"><div class="user-mini">${avatar(S.profile.name,{path:S.profile.avatarPath})}<span><b>${e(S.profile.name)}</b><small>@${e(S.profile.username)}</small></span></div><button type="button" class="icon-button" title="Account settings" aria-label="Account settings" data-action="tab" data-tab="settings">${ico('settings')}</button></div></aside>
     <main class="conversation" id="conversation"></main>
     <button type="button" class="profile-floating" data-action="account-menu" title="My profile and privacy" aria-label="My profile and privacy">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button>
-    <nav class="mobile-nav" aria-label="Mobile navigation">${navBtn('chat','chats','Chats')}${navBtn('status','status','Status')}${navBtn('users','friends','Friends')}${navBtn('userplus','requests','Requests')}${navBtn('settings','settings','Settings')}</nav>
+    <nav class="mobile-nav" aria-label="Mobile navigation">${navBtn('home','home','Home')}${navBtn('chat','chats','Chats')}${navBtn('status','status','Status')}${navBtn('users','friends','Friends')}${navBtn('userplus','requests','Requests')}${navBtn('settings','settings','Settings')}</nav>
     <div id="modal-host"></div><div id="call-host"></div>
   </div>${demo?'<div class="preview-banner">Preview mode · Sample conversations only · <a href="./">Live app</a></div>':''}`;
   drawSidebar();drawMain();updateNavBadges();fillAvatars(root);
@@ -218,18 +222,29 @@ export function createUI(root,api,{demo=false}={}){
  function inboxRows(){
   let all=Object.values(S.inbox).filter(x=>!!x?.chatId).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
   if(S.filter==='groups')all=all.filter(c=>c.kind==='group');
+  if(S.filter==='pinned')all=all.filter(c=>S.pins.has(c.chatId));
   if(S.filter==='unread')all=all.filter(c=>c.lastSender&&c.lastSender!==S.me.uid&&(c.updatedAt||0)>(c.lastReadAt||0));
   if(S.search)all=all.filter(c=>(c.title||S.profiles[c.peerUid]?.name||'').toLowerCase().includes(S.search.toLowerCase()));
-  return all;
+  return all.sort((a,b)=>Number(S.pins.has(b.chatId))-Number(S.pins.has(a.chatId))||(b.updatedAt||0)-(a.updatedAt||0));
  }
  function drawSidebar(){
   if(!shell||!$('sidebar-content'))return;
-  const titles={chats:'Chats',status:'Status',friends:'Friends',requests:'Requests',settings:'Settings'};
+  const titles={home:'Home',chats:'Chats',status:'Status',friends:'Friends',requests:'Requests',settings:'Settings'};
   $('sidebar-title').textContent=titles[S.tab];
   const search=$('sidebar-search-area');
-  search.innerHTML=S.tab==='chats'?`<label class="search-box">${ico('search',18)}<input id="sidebar-search" aria-label="Search conversations" placeholder="Search conversations" value="${e(S.search)}"></label><div class="filters">${['all','unread','groups'].map(k=>`<button type="button" class="filter ${S.filter===k?'selected':''}" data-action="filter" data-filter="${k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`:S.tab==='friends'?`<label class="search-box">${ico('search',18)}<input id="sidebar-search" aria-label="Search friends" placeholder="Search your friends" value="${e(S.search)}"></label>`:'';
+  search.innerHTML=S.tab==='chats'?`<label class="search-box">${ico('search',18)}<input id="sidebar-search" aria-label="Search conversations" placeholder="Search conversations" value="${e(S.search)}"></label><div class="filters">${['all','unread','groups','pinned'].map(k=>`<button type="button" class="filter ${S.filter===k?'selected':''}" data-action="filter" data-filter="${k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div><button type="button" class="memo-shortcut" data-action="open-memo">${ico('star',19)}<span><b>Keep Memo</b><small>Notes and saved messages · Only you</small></span>${ico('arrow',16)}</button>`:S.tab==='friends'?`<label class="search-box">${ico('search',18)}<input id="sidebar-search" aria-label="Search friends" placeholder="Search your friends" value="${e(S.search)}"></label>`:'';
   const panel=$('sidebar-content');
-  if(S.tab==='status'){
+  if(S.tab==='home'){
+   const countChats=Object.keys(S.inbox).length,countFriends=Object.keys(S.friends).length,countRequests=Object.keys(S.requests).length;
+   panel.innerHTML=`<section class="line-home-profile">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}<div><h2>${e(S.profile.name)}</h2><small>@${e(S.profile.username)}</small><p>${e(S.profile.bio||'Stay close with Crodyto')}</p></div><button type="button" class="icon-button" data-action="profile" aria-label="Edit my profile">${ico('edit',18)}</button></section>
+   <div class="list-heading">YOUR SPACE</div><div class="line-home-stats"><button type="button" data-action="tab" data-tab="chats"><b>${countChats}</b><span>Chats</span></button><button type="button" data-action="tab" data-tab="friends"><b>${countFriends}</b><span>Friends</span></button><button type="button" data-action="tab" data-tab="requests"><b>${countRequests}</b><span>Requests</span></button></div>
+   <div class="list-heading">QUICK ACCESS</div><div class="line-shortcuts">
+    <button type="button" data-action="open-memo">${ico('star',21)}<span><b>Keep Memo</b><small>Your private messages and notes</small></span>${ico('arrow',16)}</button>
+    <button type="button" data-action="find-friend">${ico('userplus',21)}<span><b>Add friends</b><small>Find people by username</small></span>${ico('arrow',16)}</button>
+    <button type="button" data-action="new-group">${ico('group',21)}<span><b>New group</b><small>Chat with your people</small></span>${ico('arrow',16)}</button>
+    <button type="button" data-action="create-status">${ico('status',21)}<span><b>Share an update</b><small>Choose who sees your status</small></span>${ico('arrow',16)}</button>
+   </div>`;
+  }else if(S.tab==='status'){
    const rows=statusRows();panel.innerHTML=`<div class="status-intro"><b>Updates</b><small>Updates disappear after 24 hours</small>${button(`${ico('plus',17)} Add status`,'create-status','primary')}</div><div class="status-list">${rows.map(({uid,items,profile})=>{const mine=uid===S.me.uid,latest=items.at(-1);return `<button class="status-row" data-action="view-status" data-uid="${e(uid)}"><span class="status-ring ${items.length?'is-active':''}">${avatar(profile.name||'Friend',{path:profile.avatarPath})}</span><span class="status-row-copy"><b>${e(mine?'My status':profile.name||'Friend')}</b><small>${items.length?`${items.length} update${items.length===1?'':'s'} · ${timeAgo(latest?.at)}`:mine?'Tap to post an update':'No updates'}</small></span>${mine?ico('plus',19):''}</button>`}).join('')}</div>`;
   }else if(S.tab==='chats'){
    const rows=inboxRows();panel.innerHTML=rows.length?`<div class="list-heading">${S.filter==='all'?'RECENT CHATS':e(S.filter.toUpperCase())}<span>${rows.length}</span></div><div class="chat-list">${rows.map(chatRow).join('')}</div>`:`<div class="side-empty"><div class="side-empty-icon">${ico('chat',26)}</div><b>No conversations found</b><p>Connect with a friend to start chatting.</p>${button('Find friends','find-friend','soft')}</div>`;
@@ -242,6 +257,7 @@ export function createUI(root,api,{demo=false}={}){
   }else{
    panel.innerHTML=`<div class="settings-stack"><div class="settings-profile" data-action="profile" tabindex="0" role="button">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}<div><b>${e(S.profile.name)}</b><small>@${e(S.profile.username)}</small><span>Edit your profile ${ico('arrow',14)}</span></div></div>
    <div class="settings-label">PREFERENCES</div><button class="settings-row" data-action="theme">${ico(S.theme==='dark'?'sun':'moon')}<span><b>Appearance</b><small>${S.theme==='dark'?'Dark mode':'Light mode'}</small></span>${ico('arrow',17)}</button>
+   <button class="settings-row" data-action="accent"><span class="line-accent-indicator">●</span><span><b>Chat colors</b><small>${S.accent==='mint'?'Mint green':'Crodyto blue'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="notifications">${ico('bell')}<span><b>Push notifications</b><small>Enable browser alerts</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="toggle-discovery">${ico('users')}<span><b>Mutual friend suggestions</b><small>${S.profile.discoverable?'On · Friends can suggest you':'Off · Your connections stay private'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="status-privacy">${ico('shield')}<span><b>Status privacy</b><small>Choose who can see your status</small></span>${ico('arrow',17)}</button>
@@ -249,35 +265,39 @@ export function createUI(root,api,{demo=false}={}){
     <button class="settings-row" data-action="blocked-list">${ico('shield')}<span><b>Blocked users</b><small>Manage who can contact you</small></span>${ico('arrow',17)}</button>
    ${!Capacitor.isNativePlatform()?`<button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Crodyto Chats for Android (.apk)</small></span>${ico('arrow',17)}</button>`:''}
    <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
-   <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Auth and Firestore rules protect access.</div></div>`;
+   <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Authentication and Realtime Database rules control access.</div></div>`;
   }
   fillAvatars(panel);
  }
- function chatRow(c){const group=c.kind==='group',p=S.profiles[c.peerUid]||{};const title=group?c.title:(p.name||c.title||'Chat');const unread=c.lastSender&&c.lastSender!==S.me.uid&&(c.updatedAt||0)>(c.lastReadAt||0);
-  return `<button class="chat-row ${S.selected===c.chatId?'selected':''}" data-action="open-chat" data-id="${e(c.chatId)}">${avatar(title,{group,path:p.avatarPath})}<span class="row-main"><span class="row-top"><b>${e(title)}</b><small>${timeAgo(c.updatedAt)}</small></span><span class="row-bottom"><span class="row-preview">${e(c.lastText||'Start a conversation')}</span>${unread?'<span class="unread-dot" aria-label="Unread messages"></span>':''}</span></span></button>`;
+ function chatRow(c){const group=c.kind==='group',p=S.profiles[c.peerUid]||{};const title=c.kind==='memo'?'Keep Memo':group?c.title:(p.name||c.title||'Chat');const unread=c.lastSender&&c.lastSender!==S.me.uid&&(c.updatedAt||0)>(c.lastReadAt||0);
+  return `<button class="chat-row ${S.selected===c.chatId?'selected':''}" data-action="open-chat" data-id="${e(c.chatId)}">${avatar(title,{group,path:p.avatarPath})}<span class="row-main"><span class="row-top"><b>${S.pins.has(c.chatId)?`<span class="pin-symbol" title="Pinned">★</span> `:''}${e(title)}</b><small>${timeAgo(c.updatedAt)}</small></span><span class="row-bottom"><span class="row-preview">${e(c.lastText||'Start a conversation')}</span>${unread?'<span class="unread-dot" aria-label="Unread messages"></span>':''}</span></span></button>`;
  }
  function drawMain(){
   const main=$('conversation');if(!main)return;
+  if(S.tab==='home'){
+   main.innerHTML=`<section class="line-home-main"><div class="line-home-hero"><span class="welcome-label">YOUR SPACE · CRODYTO</span><h2>Everything starts with a hello.</h2><p>Keep conversations, friends and the moments that matter all in one place.</p><div class="line-home-actions"><button type="button" class="btn primary" data-action="tab" data-tab="chats">${ico('chat',18)} Open Chats</button><button type="button" class="btn soft" data-action="open-memo">${ico('star',18)} Keep Memo</button></div></div><div class="line-home-feature-grid"><button type="button" data-action="tab" data-tab="friends">${ico('users',27)}<b>Your friends</b><span>Stay connected</span></button><button type="button" data-action="tab" data-tab="status">${ico('status',27)}<b>Updates</b><span>Share your day</span></button><button type="button" data-action="new-group">${ico('group',27)}<b>Groups</b><span>Better together</span></button><button type="button" data-action="account-settings">${ico('settings',27)}<b>Customize</b><span>Make it yours</span></button></div></section>`;
+   return;
+  }
   if(S.tab==='status'){drawStatusMain();return;}
   if(!S.selected||!S.inbox[S.selected]){
-   main.innerHTML=`<div class="welcome-screen"><div class="welcome-art"><div class="welcome-circle">${ico('chat',58)}</div><span class="art-dot dot-1"></span><span class="art-dot dot-2"></span></div><span class="welcome-label">CONNECT · SHARE · BELONG</span><h2>Your next great<br>conversation awaits.</h2><p>Choose a chat to get started, or find someone new to connect with.</p>${button(`${ico('userplus',18)} Find a friend`,'find-friend','primary')}<div class="welcome-foot">${ico('shield',16)} Private conversations powered by Firebase</div></div>`;
+   main.innerHTML=`<div class="welcome-screen"><div class="welcome-art"><div class="welcome-circle">${ico('chat',58)}</div><span class="art-dot dot-1"></span><span class="art-dot dot-2"></span></div><span class="welcome-label">CONNECT · SHARE · BELONG</span><h2>Your next great<br>conversation awaits.</h2><p>Choose a chat to get started, or find someone new to connect with.</p>${button(`${ico('userplus',18)} Find a friend`,'find-friend','primary')}${button(`${ico('star',18)} Keep Memo`,'open-memo','soft')}<div class="welcome-foot">${ico('shield',16)} Private conversations powered by Firebase</div></div>`;
    return;
   }
   const c=S.inbox[S.selected];const title=chatTitle(c);
-  main.innerHTML=`<div class="chat-header"><div class="chat-header-left"><button type="button" class="icon-button mobile-back" data-action="back" aria-label="Back to messages">${ico('back')}</button>${avatar(title,{group:c.kind==='group',path:S.profiles[c.peerUid]?.avatarPath})}<button class="chat-heading" data-action="chat-info" aria-label="View conversation details"><b id="chat-heading-name">${e(title)}</b><small id="chat-status">${c.kind==='group'?'Group conversation':'Tap to view details'}</small></button></div><div class="chat-header-actions">${c.kind==='direct'?`<button class="icon-button" data-action="call" data-type="audio" title="Audio call" aria-label="Audio call">${ico('phone')}</button><button class="icon-button" data-action="call" data-type="video" title="Video call" aria-label="Video call">${ico('video')}</button>`:''}<button class="icon-button" data-action="chat-info" aria-label="Chat details" title="Chat details">${ico('dots')}</button><button type="button" class="profile-inline profile-chat" data-action="account-menu" aria-label="My profile and privacy">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button></div></div>
+  main.innerHTML=`<div class="chat-header"><div class="chat-header-left"><button type="button" class="icon-button mobile-back" data-action="back" aria-label="Back to messages">${ico('back')}</button>${avatar(title,{group:c.kind==='group',path:S.profiles[c.peerUid]?.avatarPath})}<button class="chat-heading" data-action="chat-info" aria-label="View conversation details"><b id="chat-heading-name">${e(title)}</b><small id="chat-status">${c.kind==='group'?'Group conversation':'Tap to view details'}</small></button></div><div class="chat-header-actions"><button type="button" class="icon-button pin-chat ${S.pins.has(c.chatId)?'pinned':''}" data-action="toggle-pin" title="${S.pins.has(c.chatId)?'Unpin':'Pin'} conversation" aria-label="Pin or unpin conversation" aria-pressed="${S.pins.has(c.chatId)}">${ico('star')}</button>${c.kind==='direct'?`<button class="icon-button" data-action="call" data-type="audio" title="Audio call" aria-label="Audio call">${ico('phone')}</button><button class="icon-button" data-action="call" data-type="video" title="Video call" aria-label="Video call">${ico('video')}</button>`:''}<button class="icon-button" data-action="chat-info" aria-label="Chat details" title="Chat details">${ico('dots')}</button><button type="button" class="profile-inline profile-chat" data-action="account-menu" aria-label="My profile and privacy">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button></div></div>
    <div class="message-area" id="message-area"><div class="message-list" id="message-list"><div class="message-loading">Loading messages…</div></div><div class="typing-indicator" id="typing-indicator" hidden></div></div>
    <div class="upload-progress" id="upload-progress" hidden><span id="upload-label">Uploading…</span><div class="upload-track"><div id="upload-fill"></div></div></div>
-   <div class="composer-wrap"><div class="emoji-tray" id="emoji-tray" hidden>${['😀','😂','😍','🥰','👍','❤️','🎉','🙌','😊','🔥','🤝','✨','👋','😎','🙏','🎨','💯','🚀','🥳','💙'].map(emoji=>`<button type="button" class="emoji-choice" data-action="insert-emoji" data-emoji="${emoji}" aria-label="${emoji}">${emoji}</button>`).join('')}</div>
+   <div class="composer-wrap"><div class="emoji-tray" id="emoji-tray" hidden>${['😀','😂','😍','🥰','👍','❤️','🎉','🙌','😊','🔥','🤝','✨','👋','😎','🙏','🎨','💯','🚀','🥳','💙'].map(emoji=>`<button type="button" class="emoji-choice" data-action="insert-emoji" data-emoji="${emoji}" aria-label="${emoji}">${emoji}</button>`).join('')}</div><div class="sticker-tray" id="sticker-tray" hidden><div class="sticker-tray-title">CRODYTO STICKERS · EXPRESS YOURSELF</div><div class="sticker-grid">${ORIGINAL_STICKERS.map(emoji=>`<button type="button" class="sticker-choice" data-action="send-sticker" data-emoji="${emoji}" aria-label="Send sticker ${emoji}">${emoji}</button>`).join('')}</div></div>
     <form id="message-form" data-form="send-message" class="composer"><button type="button" class="compose-tool" data-action="attach" title="Share photo, video or audio" aria-label="Attach media">${ico('attach',22)}</button><input id="media-file" type="file" accept="image/*,video/*,audio/*" hidden>
-    <textarea id="message-input" rows="1" maxlength="4000" placeholder="Type a message…" aria-label="Type a message"></textarea><button type="button" class="compose-tool emoji-trigger" data-action="emoji" title="Insert emoji" aria-label="Insert emoji">${ico('smile',22)}</button><button type="button" class="compose-tool" data-action="record" title="Record voice message" aria-label="Record voice message">${ico('mic',22)}</button><button type="submit" class="send-button" aria-label="Send message">${ico('send',21)}</button></form>
-    <small class="composer-hint">Press Enter to send · Shift + Enter for new line · Free-plan media under 440 KB (photos auto-compressed)</small></div>`;
+    <textarea id="message-input" rows="1" maxlength="4000" placeholder="Type a message…" aria-label="Type a message"></textarea><button type="button" class="compose-tool sticker-trigger" data-action="stickers" title="Send sticker" aria-label="Choose a sticker">🎨</button><button type="button" class="compose-tool emoji-trigger" data-action="emoji" title="Insert emoji" aria-label="Insert emoji">${ico('smile',22)}</button><button type="button" class="compose-tool" data-action="record" title="Record voice message" aria-label="Record voice message">${ico('mic',22)}</button><button type="submit" class="send-button" aria-label="Send message">${ico('send',21)}</button></form>
+    <small class="composer-hint">Press Enter to send · Shift + Enter for new line · Free-plan media under 245 KB (photos auto-compressed)</small></div>`;
   fillAvatars(main);drawMessages();drawMainHeader();
  }
- function chatTitle(c){if(!c)return 'Chat';return c.kind==='group'?c.title:(S.profiles[c.peerUid]?.name||c.title||'Friend')}
+ function chatTitle(c){if(!c)return 'Chat';return c.kind==='memo'?'Keep Memo':c.kind==='group'?c.title:(S.profiles[c.peerUid]?.name||c.title||'Friend')}
  function drawMainHeader(){const c=S.inbox[S.selected];if(!c)return;const title=$('chat-heading-name');if(title)title.textContent=chatTitle(c);const status=$('chat-status');if(!status)return;
   const others=Object.entries(S.typing).filter(([uid,at])=>uid!==S.me.uid&&Number(at)>Date.now()-6500);
   if(others.length){status.textContent='Typing…';status.classList.add('typing-status')}
-  else{status.classList.remove('typing-status');status.textContent=c.kind==='group'?`${Object.keys(S.members).length||'Group'} members`:S.presence?.state==='online'?'Online':S.presence?.at?`Last seen ${timeAgo(S.presence.at)}`:'Tap for details'}
+  else{status.classList.remove('typing-status');status.textContent=c.kind==='memo'?'Private notes · Only you':c.kind==='group'?`${Object.keys(S.members).length||'Group'} members`:S.presence?.state==='online'?'Online':S.presence?.at?`Last seen ${timeAgo(S.presence.at)}`:'Tap for details'}
  }
  async function fillAvatars(context){
   for(const node of context.querySelectorAll('[data-avatar]')){
@@ -306,7 +326,7 @@ export function createUI(root,api,{demo=false}={}){
    const isMe=m.sender===S.me.uid,day=dateLabel(m.at),separator=day!==prevDay?`<div class="date-divider"><span>${e(day)}</span></div>`:'';prevDay=day;
    const sender=S.profiles[m.sender]?.name||'Member',reactions=Object.entries(m.reactions||{}).map(([key,users])=>{const count=Object.values(users||{}).filter(Boolean).length;const emoji=decodeURIComponent(key);return count?`<button class="reaction ${users[S.me.uid]?'mine-reaction':''}" type="button" data-action="react" data-id="${e(m.id)}" data-emoji="${e(emoji)}">${e(emoji)} ${count}</button>`:''}).join('');
    const read=isMe&&Object.entries(S.receipts).some(([uid,at])=>uid!==S.me.uid&&Number(at)>=Number(m.at));
-   return `${separator}<div class="message-row ${isMe?'outgoing':'incoming'}">${!isMe?avatar(sender,{path:S.profiles[m.sender]?.avatarPath}):''}<div class="message-cluster">${!isMe&&S.inbox[S.selected]?.kind==='group'?`<span class="message-sender">${e(sender)}</span>`:''}<div class="message-bubble ${m.type==='deleted'?'deleted':''}">${m.type==='deleted'?`<span class="deleted-text">${ico('info',15)} Message deleted</span>`:m.type==='text'?`<span class="message-text">${e(m.text||'').replace(/\n/g,'<br>')}</span>`:renderAttachment(m)}<div class="message-meta"><span>${formatTime(m.at)}${m.editedAt?' · edited':''}</span>${isMe?`<span class="read-ticks" aria-label="${read?'Read':'Sent'}">${ico(read?'checks':'check',15)}</span>`:''}</div></div>${m.type!=='deleted'?`<button class="message-more" type="button" data-action="message-actions" data-id="${e(m.id)}" aria-label="Message options">${ico('dots',17)}</button>`:''}<div class="reactions">${reactions}</div></div></div>`;
+   return `${separator}<div class="message-row ${isMe?'outgoing':'incoming'}">${!isMe?avatar(sender,{path:S.profiles[m.sender]?.avatarPath}):''}<div class="message-cluster">${!isMe&&S.inbox[S.selected]?.kind==='group'?`<span class="message-sender">${e(sender)}</span>`:''}<div class="message-bubble ${m.type==='deleted'?'deleted':''}">${m.type==='deleted'?`<span class="deleted-text">${ico('info',15)} Message deleted</span>`:m.type==='sticker'?`<span class="sticker-message" role="img" aria-label="Sticker">${e(m.text||'💚')}</span>`:m.type==='text'?`<span class="message-text">${e(m.text||'').replace(/\n/g,'<br>')}</span>`:renderAttachment(m)}<div class="message-meta"><span>${formatTime(m.at)}${m.editedAt?' · edited':''}</span>${isMe?`<span class="read-ticks" aria-label="${read?'Read':'Sent'}">${ico(read?'checks':'check',15)}</span>`:''}</div></div>${m.type!=='deleted'?`<button class="message-more" type="button" data-action="message-actions" data-id="${e(m.id)}" aria-label="Message options">${ico('dots',17)}</button>`:''}<div class="reactions">${reactions}</div></div></div>`;
   }).join('');if(shouldScroll||S.messages.length<=5)requestAnimationFrame(()=>{if(scroll&&scroll.isConnected)scroll.scrollTop=scroll.scrollHeight});
   resolveMedia(box);fillAvatars(box);
  }
@@ -323,7 +343,7 @@ export function createUI(root,api,{demo=false}={}){
   S.tab='chats';root.querySelectorAll('.rail-item').forEach(n=>n.classList.toggle('active',n.dataset.tab==='chats'));
   drawSidebar();drawMain();root.querySelector('.app-shell')?.classList.add('mobile-chat');
   if(changedChat)history.pushState({crodytoScreen:'chat',chatId},'');
-  chatSubs.push(api.watchMessages(chatId,(items,err)=>{if(S.selected!==chatId)return;if(err)return showError(err);S.messages=items||[];
+  chatSubs.push(api.watchMessages(chatId,(items,err)=>{if(S.selected!==chatId)return;if(err){showError(err);const list=$('message-list');if(list)list.innerHTML='<div class="side-empty"><b>Messages unavailable</b><p>Check your Firebase Realtime Database permissions and connection, then reopen this chat.</p></div>';return;}S.messages=items||[];
    for(const m of S.messages)if(m.sender&&!S.profiles[m.sender])fetchProfile(m.sender);
    drawMessages();if(S.messages.length)markReadLater();}));
   chatSubs.push(api.watchReceipts(chatId,(data,err)=>{if(!err&&S.selected===chatId){S.receipts=data||{};drawMessages()}}));
@@ -376,7 +396,7 @@ export function createUI(root,api,{demo=false}={}){
     <form class="stack-form" data-form="close-friends"><div class="privacy-people">${friends.map(id=>{const p=S.profiles[id]||{};return `<label class="privacy-person"><input type="checkbox" name="closeFriend" value="${e(id)}" ${setting.closeFriends.includes(id)?'checked':''}>${avatar(p.name||'Friend',{path:p.avatarPath})}<span>${e(p.name||'Friend')}</span></label>`}).join('')||'<p>No friends yet. Add friends to make a close list.</p>'}</div>
     <button type="submit" class="btn primary full">Save close friends</button></form>`;
   }
-  if(kind==='profile')inner=`<div class="dialog-icon">${ico('edit',24)}</div><h2>Edit your profile</h2><p>Show friends a little about yourself.</p><form class="stack-form" data-form="profile"><div class="profile-preview">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}<div><label class="btn soft file-picker">${ico('image',17)} Change photo<input id="avatar-file" type="file" accept="image/*" hidden></label><small>JPG, PNG or WebP · 5 MB max</small></div></div><label for="profile-name">Display name</label><input id="profile-name" name="name" maxlength="60" minlength="2" required value="${e(S.profile.name)}"><label for="profile-bio">About me</label><textarea id="profile-bio" name="bio" maxlength="180" rows="3" placeholder="A little about you…">${e(S.profile.bio||'')}</textarea><p class="locked-username">${ico('lock',14)} Username: @${e(S.profile.username)} (cannot be changed)</p><button class="btn primary full" type="submit">Save profile</button></form>`;
+  if(kind==='profile')inner=`<div class="dialog-icon">${ico('edit',24)}</div><h2>Edit your profile</h2><p>Show friends a little about yourself.</p><form class="stack-form" data-form="profile"><div class="profile-preview">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}<div><label class="btn soft file-picker">${ico('image',17)} Change photo<input id="avatar-file" type="file" accept="image/*" hidden></label><small>JPG, PNG or WebP · compressed to 245 KB on RTDB</small></div></div><label for="profile-name">Display name</label><input id="profile-name" name="name" maxlength="60" minlength="2" required value="${e(S.profile.name)}"><label for="profile-bio">About me</label><textarea id="profile-bio" name="bio" maxlength="180" rows="3" placeholder="A little about you…">${e(S.profile.bio||'')}</textarea><p class="locked-username">${ico('lock',14)} Username: @${e(S.profile.username)} (cannot be changed)</p><button class="btn primary full" type="submit">Save profile</button></form>`;
   if(kind==='message'){
    const m=S.messages.find(m=>m.id===payload.messageId);if(!m)return showModal(null);
    inner=`<div class="dialog-icon">${ico('chat',23)}</div><h2>Message options</h2><p>React to this message${m.sender===S.me.uid?' or manage your message':''}.</p><div class="reaction-picker">${['👍','❤️','😂','😮','😢','🎉'].map(symbol=>button(symbol,'react','reaction-btn',`data-id="${e(m.id)}" data-emoji="${symbol}"`)).join('')}</div><div class="dialog-actions">${button(`${ico('check',17)} Copy text`,'copy-message','soft',`data-id="${e(m.id)}"`)}${m.sender===S.me.uid&&m.type==='text'&&Date.now()-m.at<900000?button(`${ico('edit',16)} Edit`,'edit-message','soft',`data-id="${e(m.id)}"`):''}${m.sender===S.me.uid?button(`${ico('trash',16)} Delete`,'delete-message','danger',`data-id="${e(m.id)}"`):''}</div>`;
@@ -385,6 +405,12 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='chat-info'){
    const group=c?.kind==='group',p=S.profiles[c?.peerUid]||{},name=chatTitle(c);
    inner=`<div class="info-profile">${avatar(name,{large:true,group,path:p.avatarPath})}<h2>${e(name)}</h2><p>${group?`${Object.keys(S.members).length} members`:`@${e(p.username||'')}`}</p></div><div class="info-list">${group?`<div class="settings-label">MEMBERS</div>${Object.keys(S.members).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'Member')}<span>${e(S.profiles[uid]?.name||uid)}${uid===S.me.uid?' (you)':''}${uid===S.chatMeta.createdBy?' · admin':''}</span>${S.chatMeta.createdBy===S.me.uid&&uid!==S.me.uid?button('Remove','remove-group-member','quiet',`data-uid="${e(uid)}"`):''}</div>`).join('')}${S.chatMeta.createdBy===S.me.uid?button('Invite friends','group-add','soft')+button('Rename group','rename-group','soft'):''}${button('Leave this group','leave-group','danger')}`:button(`${ico('users',18)} Remove friend`,'remove-friend','soft',`data-uid="${e(c?.peerUid||'')}"`)+button(`${ico('shield',18)} Block user`,'block-user','danger',`data-uid="${e(c?.peerUid||'')}"`)+button(`${ico('info',18)} Report user`,'report-user','quiet',`data-uid="${e(c?.peerUid||'')}"`)}</div>`;
+   if(c?.kind==='memo')inner='<h2>Keep Memo</h2><p>Your personal notes and saved messages. Only this account can access this space.</p>';
+   inner+=`<div class="line-chat-tools"><button type="button" class="btn soft full" data-action="chat-gallery">${ico('image',18)} Shared photos & videos</button></div>`;
+  }
+  if(kind==='chat-gallery'){
+   const media=S.messages.filter(item=>item.type==='image'||item.type==='video').slice(-60).reverse();
+   inner=`<div class="dialog-icon">${ico('image',24)}</div><h2>Shared photos & videos</h2><p>${media.length} recent attachment${media.length===1?'':'s'} from this conversation.</p><div class="line-chat-gallery">${media.map(item=>`<div class="line-gallery-item">${renderAttachment(item)}<small>${e(item.fileName||item.type)} · ${e(timeAgo(item.at))}</small></div>`).join('')||'<p>No photos or videos in the recent messages.</p>'}</div><button type="button" class="btn soft full" data-action="close-modal">Back to chat</button>`;
   }
   if(kind==='status-comments'){
    const owner=payload.owner,id=payload.statusId;
@@ -413,7 +439,7 @@ export function createUI(root,api,{demo=false}={}){
    inner=`<div class="dialog-icon">${ico('status',24)}</div><h2>New status</h2><p>Share an update for 24 hours.</p>
     <div class="status-audience-strip">${ico('shield',18)} Audience: <strong>${audience}</strong> ${button('Change','status-privacy','soft')}</div>
     <form class="stack-form" data-form="create-status"><label for="status-text">Your update</label><textarea id="status-text" name="text" maxlength="550" rows="4" placeholder="What's happening?"></textarea>
-    <label for="status-media">Photo or tiny video (free plan: under 440 KB)</label><input id="status-media" name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
+    <label for="status-media">Photo or tiny video (free plan: under 245 KB)</label><input id="status-media" name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
     <small id="status-upload-label">Only your selected audience can view this.</small>
     ${S.statusPrivacy?.audience==='friends'?'<label class="status-reshare-permission"><input type="checkbox" name="allowReshare"> Allow friends to reshare to other original viewers</label>':'<p class="status-private-note">Private-audience statuses cannot be reshared.</p>'}
     <button class="btn primary full" type="submit">${ico('plus',18)} Post status</button></form>`;
@@ -600,6 +626,23 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='filter'){S.filter=el.dataset.filter;drawSidebar();return}
   if(kind==='back')return goBack();
   if(kind==='open-chat')return action(el,()=>openChat(id));
+   if(kind==='open-memo')return action(el,async()=>{
+    if(!api.openMemo)throw Error('Keep Memo is unavailable in this version.');
+    const created=await api.openMemo();
+    if(!created?.chatId)throw Error('Keep Memo could not be opened.');
+    S.inbox[created.chatId]??={chatId:created.chatId,kind:'memo',title:'Keep Memo',lastText:'Only you can read this',updatedAt:Date.now()};
+    if(S.modal)showModal(null);
+    await openChat(created.chatId);
+   });
+   if(kind==='toggle-pin'){
+    if(!S.selected)return;
+    if(S.pins.has(S.selected))S.pins.delete(S.selected);else S.pins.add(S.selected);
+    try{localStorage.setItem('crodyto-pins-'+S.me.uid,JSON.stringify([...S.pins]))}catch{}
+    el.classList.toggle('pinned',S.pins.has(S.selected));el.setAttribute('aria-pressed',String(S.pins.has(S.selected)));
+    el.title=S.pins.has(S.selected)?'Unpin conversation':'Pin conversation';
+    drawSidebar();toast(S.pins.has(S.selected)?'Chat pinned':'Chat unpinned');
+    return;
+   }
   if(kind==='account-menu')return showModal('account-menu');
   if(kind==='account-settings'){showModal(null);setTab('settings');return;}
   if(kind==='my-status'){showModal(null);setTab('status');showModal('view-status',{uid:S.me.uid});return;}
@@ -652,6 +695,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='send-request')return action(el,async()=>{const result=await api.friendRequest(uid);showModal(null);toast(result.status==='already-friends'?'You are already friends.':result.status==='accepted'?'You are now friends!':'Friend request sent!')});
   if(kind==='accept-request'||kind==='decline-request')return action(el,async()=>{await api.respondFriendRequest(uid,kind==='accept-request');toast(kind==='accept-request'?'Friend added!':'Request declined')});
   if(kind==='chat-info')return showModal('chat-info');
+  if(kind==='chat-gallery')return showModal('chat-gallery');
   if(kind==='group-add')return showModal('group-add');
   if(kind==='rename-group')return showModal('rename-group');
   if(kind==='leave-group')return action(el,async()=>{if(!confirm('Leave this group? You will no longer receive its messages.'))return;await api.leaveGroup(S.selected);showModal(null);S.selected=null;unlisten(chatSubs);drawMain();toast('You left the group')});
@@ -662,7 +706,9 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='block-user')return action(el,async()=>{if(!confirm('Block this user? Your direct chat will be removed.'))return;await api.blockUser(uid,true);showModal(null);S.selected=null;drawMain();toast('User blocked')});
   if(kind==='report-user')return showModal('report',{uid});
   if(kind==='attach')return $('media-file')?.click();
-  if(kind==='emoji'){$('emoji-tray').hidden=!$('emoji-tray').hidden;return}
+  if(kind==='emoji'){$('sticker-tray').hidden=true;$('emoji-tray').hidden=!$('emoji-tray').hidden;return}
+  if(kind==='stickers'){$('emoji-tray').hidden=true;$('sticker-tray').hidden=!$('sticker-tray').hidden;return}
+  if(kind==='send-sticker')return action(el,async()=>{if(!S.selected)return;const emoji=el.dataset.emoji;if(!ORIGINAL_STICKERS.includes(emoji))throw Error('Unknown sticker.');await api.sendMessage(S.selected,{type:'sticker',text:emoji});$('sticker-tray').hidden=true;toast('Sticker sent');});
   if(kind==='insert-emoji'){const textarea=$('message-input');if(textarea){textarea.value+=el.dataset.emoji;textarea.focus()}$('emoji-tray').hidden=true;return}
   if(kind==='record')return action(el,toggleRecorder);
   if(kind==='message-actions')return showModal('message',{messageId:id});
@@ -670,6 +716,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='copy-message')return action(el,async()=>{const m=S.messages.find(m=>m.id===id);await navigator.clipboard.writeText(m?.text||'');showModal(null);toast('Copied to clipboard')});
   if(kind==='react')return action(el,async()=>{await api.reactToMessage(S.selected,id,el.dataset.emoji);showModal(null)});
   if(kind==='delete-message')return action(el,async()=>{if(!confirm('Delete this message for everyone?'))return;await api.deleteMessage(S.selected,id);showModal(null);toast('Message deleted')});
+  if(kind==='accent'){S.accent=S.accent==='mint'?'blue':'mint';localStorage.setItem('crodyto-accent',S.accent);document.documentElement.dataset.accent=S.accent;drawSidebar();return}
   if(kind==='theme'){S.theme=S.theme==='dark'?'light':'dark';localStorage.setItem('crodyto-theme',S.theme);document.documentElement.dataset.theme=S.theme;drawSidebar();return}
   if(kind==='notifications')return action(el,async()=>{await api.registerNotifications();toast('Browser alerts enabled while this app is open (not background push)')});
   if(kind==='logout')return action(el,()=>api.signOut());
@@ -708,6 +755,7 @@ export function createUI(root,api,{demo=false}={}){
  }
  api.authChanged(async user=>{
   const n=++session;S.me=user;S.otpStage='email';
+   try{S.pins=new Set(user?JSON.parse(localStorage.getItem('crodyto-pins-'+user.uid)||'[]'):[])}catch{S.pins=new Set()}
   if(!user){cleanup();S.profile=null;authScreen();return}
   // Avoid racing multiple auth transitions.
   if(n!==session)return;

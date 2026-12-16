@@ -2,6 +2,7 @@ name: Real browser UI smoke tests
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,6 +39,9 @@ jobs:
 
       - name: Verify responsive layouts and media viewer navigation
         run: python tools/ux_smoke.py
+
+      - name: Verify Keep Memo, stickers, pins and chat gallery in Chromium
+        run: python tools/line_smoke.py
 
       - name: Test status privacy, profile menu and social interactions on phones/desktop
         run: python tools/status_social_smoke.py

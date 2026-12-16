@@ -1,0 +1,27 @@
+name: Realtime Database security emulator
+on:
+  pull_request:
+    paths:
+      - database.rules.json
+      - test/rtdb-rules-emulator.mjs
+      - .github/workflows/rtdb-security.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  database-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Firebase CLI and Rules Test SDK
+        run: npm install --no-fund --no-save --legacy-peer-deps firebase-tools@latest @firebase/rules-unit-testing
+      - name: Test Realtime Database security without production credentials
+        run: npx firebase-tools emulators:exec --only database --project demo-crodyto "node test/rtdb-rules-emulator.mjs"
