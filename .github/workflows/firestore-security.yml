@@ -26,7 +26,7 @@ jobs:
       - name: Install JS SDK, Firebase emulator and unit testing tools
         run: |
           npm install --no-fund
-          npm install --no-save --no-fund @firebase/rules-unit-testing
+          npm install --no-save --no-fund @firebase/rules-unit-testing@6.0.0
           npm install --global firebase-tools
       - name: Run local Firestore security rules tests
         run: firebase emulators:exec --project demo-crodyto-spark-test --only firestore 'node test/firestore-rules-emulator.mjs'
