@@ -276,7 +276,8 @@ export async function createService(){
    return {status:'sent'};
   },
   respondFriendRequest:async(sender,accept)=>{
-   const recipient=mine(),chatId='dm_'+pair(recipient,sender);
+   const recipient=mine();
+   let chatId='dm_'+pair(recipient,sender);
    let phase='read incoming request';
    try{
     const request=await read('requests',recipient,sender);
@@ -301,10 +302,21 @@ export async function createService(){
      try{
       await set(at('chats',chatId),{kind:'direct',createdBy:recipient,createdAt:now,title:'',updatedAt:now});
      }catch(error){
-      // Earlier partial accept can leave a chat without a completed friend list.
-      // Never overwrite an existing chat or bypass its access checks.
+      // An earlier attempt (sometimes from the other account) may have reserved
+      // this deterministic ID. Do not overwrite or read their private chat.
+      // A fresh direct-chat ID is safe because friendship is linked only after
+      // both members are granted access and the final atomic update succeeds.
+      const denied=/permission[_-]denied/i.test(String(error?.code||'')+' '+String(error?.message||''));
+      if(!denied)throw error;
       const existing=await read('chats',chatId).catch(()=>null);
-      if(existing?.kind!=='direct'||existing.createdBy!==recipient)throw error;
+      if(existing?.kind==='direct'&&existing.createdBy===recipient){
+       // Our earlier partial acceptance: reuse our own conversation.
+      }else{
+       phase='create recovered direct conversation';
+       const alternate='dm_'+pair(recipient,sender)+'_'+push(at('chats')).key;
+       await set(at('chats',alternate),{kind:'direct',createdBy:recipient,createdAt:now,title:'',updatedAt:now});
+       chatId=alternate;
+      }
      }
     }
     phase='grant chat membership';
