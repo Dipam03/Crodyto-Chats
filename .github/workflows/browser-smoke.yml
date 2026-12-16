@@ -57,3 +57,6 @@ jobs:
 
       - name: Verify mobile media preview, cancel and explicit Send
         run: python tools/media_draft_smoke.py
+
+      - name: Verify full-viewport desktop and unified light dark accent theme
+        run: python tools/desktop_fullscreen_smoke.py

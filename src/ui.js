@@ -41,6 +41,8 @@ const paths={
  info:'<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7h.01"/>',
  arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
  globe:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
+ expand:'<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/>',
+ minimize:'<path d="M8 3v3a2 2 0 0 1-2 2H3M16 3v3a2 2 0 0 0 2 2h3M3 16h3a2 2 0 0 1 2 2v3M21 16h-3a2 2 0 0 0-2 2v3"/>',
  heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
  share:'<path d="M13 4l7 7-7 7v-4c-6 0-9 2-11 6 0-8 4-14 11-14V4z"/>',
  eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -203,7 +205,7 @@ export function createUI(root,api,{demo=false}={}){
   root.innerHTML=`<div class="app-shell" id="app-shell">
     <nav class="rail" aria-label="Main navigation"><div class="rail-logo" title="Crodyto Chats">${brand()}</div><div class="rail-nav">
     ${navBtn('home','home','Home')}${navBtn('chat','chats','Chats')}${navBtn('status','status','Status')}${navBtn('users','friends','Friends')}${navBtn('userplus','requests','Requests')}${navBtn('settings','settings','Settings')}</div>
-    <div class="rail-bottom"><button class="rail-avatar" data-action="profile" aria-label="My profile">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button></div></nav>
+    <div class="rail-bottom"><button type="button" class="rail-item desktop-fullscreen-button" data-action="toggle-fullscreen" aria-label="Enter fullscreen" title="Enter fullscreen" aria-pressed="false">${ico('expand',22)}</button><button class="rail-avatar" data-action="profile" aria-label="My profile">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button></div></nav>
     <aside class="sidebar"><header class="sidebar-header"><div><div class="sidebar-kicker"><span class="brand-signal" aria-hidden="true"></span>CRODYTO CHATS</div><h1 id="sidebar-title">Chats</h1></div><div class="header-tools"><button type="button" class="icon-button" title="Add friend" aria-label="Find a friend" data-action="find-friend">${ico('userplus')}</button><button type="button" class="icon-button new-btn" title="Create group" aria-label="New group" data-action="new-group">${ico('plus')}</button><button type="button" class="profile-inline profile-sidebar" data-action="account-menu" aria-label="My profile and privacy">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button></div></header><div id="sidebar-search-area"></div><div class="sidebar-content" id="sidebar-content"></div><div class="sidebar-foot"><div class="user-mini">${avatar(S.profile.name,{path:S.profile.avatarPath})}<span><b>${e(S.profile.name)}</b><small>@${e(S.profile.username)}</small></span></div><button type="button" class="icon-button" title="Account settings" aria-label="Account settings" data-action="tab" data-tab="settings">${ico('settings')}</button></div></aside>
     <main class="conversation" id="conversation"></main>
     <button type="button" class="profile-floating" data-action="account-menu" title="My profile and privacy" aria-label="My profile and privacy">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button>
@@ -927,6 +929,11 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='delete-message')return action(el,async()=>{if(!confirm('Delete this message for everyone?'))return;await api.deleteMessage(S.selected,id);showModal(null);toast('Message deleted')});
   if(kind==='accent'){S.accent=S.accent==='mint'?'blue':'mint';localStorage.setItem('crodyto-accent',S.accent);document.documentElement.dataset.accent=S.accent;drawSidebar();return}
   if(kind==='theme'){S.theme=S.theme==='dark'?'light':'dark';localStorage.setItem('crodyto-theme',S.theme);document.documentElement.dataset.theme=S.theme;drawSidebar();return}
+  if(kind==='toggle-fullscreen')return action(el,async()=>{
+   if(document.fullscreenElement){await document.exitFullscreen();return;}
+   if(!document.documentElement.requestFullscreen)throw Error('Full screen is not supported in this browser. Use F11 to maximize the window.');
+   await document.documentElement.requestFullscreen();
+  });
   if(kind==='notifications')return action(el,async()=>{await api.registerNotifications();toast('Browser alerts enabled while this app is open (not background push)')});
   if(kind==='logout')return action(el,()=>api.signOut());
   if(kind==='install'){if(Capacitor.isNativePlatform())return;const download=validApkUrl();if(download)window.location.assign(download);else toast('Android APK unavailable.');return}
@@ -938,6 +945,15 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='toggle-camera')return calling.toggleCamera();
   if(kind==='reload')return location.reload();
  }
+ document.addEventListener('fullscreenchange',()=>{
+  const button=root.querySelector('[data-action="toggle-fullscreen"]');
+  if(!button)return;
+  const active=Boolean(document.fullscreenElement);
+  button.setAttribute('aria-label',active?'Exit fullscreen':'Enter fullscreen');
+  button.setAttribute('title',active?'Exit fullscreen':'Enter fullscreen');
+  button.setAttribute('aria-pressed',String(active));
+  button.innerHTML=ico(active?'minimize':'expand',22);
+ });
  root.addEventListener('click',event=>{clickAction(event).catch(showError)});
  root.addEventListener('submit',event=>{if(event.target.matches('[data-form]')){event.preventDefault();submitForm(event.target).catch(showError)}});
  root.addEventListener('input',event=>{
