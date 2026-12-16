@@ -59,7 +59,13 @@ export function createUI(root,api,{demo=false}={}){
   let host=$('toast-host');if(!host){host=document.createElement('div');host.id='toast-host';host.className='toast-host';host.setAttribute('role','status');document.body.append(host)}
   const box=document.createElement('div');box.className='toast '+(kind==='error'?'toast-error':'');box.textContent=String(message);host.append(box);setTimeout(()=>box.remove(),4800);
  }
- function showError(error){console.error(error);toast(parseError(error),'error')}
+ let lastErrorKey='',lastErrorTime=0;
+ function showError(error){
+  console.error('[Crodyto Chats]',error);
+  const msg=parseError(error),now=Date.now();
+  if(msg===lastErrorKey&&now-lastErrorTime<12000)return;
+  lastErrorKey=msg;lastErrorTime=now;toast(msg,'error');
+ }
  const action=async(button,callback)=>{if(button?.disabled)return;button&&(button.disabled=true);try{await callback()}catch(err){showError(err)}finally{if(button?.isConnected)button.disabled=false}};
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
  function cleanup(){unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};shell=false;S.active=false;}
@@ -181,6 +187,7 @@ export function createUI(root,api,{demo=false}={}){
    panel.innerHTML=`<div class="settings-stack"><div class="settings-profile" data-action="profile" tabindex="0" role="button">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}<div><b>${e(S.profile.name)}</b><small>@${e(S.profile.username)}</small><span>Edit your profile ${ico('arrow',14)}</span></div></div>
    <div class="settings-label">PREFERENCES</div><button class="settings-row" data-action="theme">${ico(S.theme==='dark'?'sun':'moon')}<span><b>Appearance</b><small>${S.theme==='dark'?'Dark mode':'Light mode'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="notifications">${ico('bell')}<span><b>Push notifications</b><small>Enable browser alerts</small></span>${ico('arrow',17)}</button>
+   ${!demo?`<button class="settings-row" data-action="diagnose-firebase">${ico('shield')}<span><b>Check Firebase permissions</b><small>Find which Firestore access is denied</small></span>${ico('arrow',17)}</button>`:''}
    <button class="settings-row" data-action="blocked-list">${ico('shield')}<span><b>Blocked users</b><small>Manage who can contact you</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Add to your device</small></span>${ico('arrow',17)}</button>
    ${validApkUrl()?`<button class="settings-row" data-action="apk">${ico('download')}<span><b>Android APK</b><small>Download signed Android build</small></span>${ico('arrow',17)}</button>`:''}
@@ -278,6 +285,10 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='chat-info'){
    const group=c?.kind==='group',p=S.profiles[c?.peerUid]||{},name=chatTitle(c);
    inner=`<div class="info-profile">${avatar(name,{large:true,group,path:p.avatarPath})}<h2>${e(name)}</h2><p>${group?`${Object.keys(S.members).length} members`:`@${e(p.username||'')}`}</p></div><div class="info-list">${group?`<div class="settings-label">MEMBERS</div>${Object.keys(S.members).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'Member')}<span>${e(S.profiles[uid]?.name||uid)}${uid===S.me.uid?' (you)':''}${uid===S.chatMeta.createdBy?' · admin':''}</span>${S.chatMeta.createdBy===S.me.uid&&uid!==S.me.uid?button('Remove','remove-group-member','quiet',`data-uid="${e(uid)}"`):''}</div>`).join('')}${S.chatMeta.createdBy===S.me.uid?button('Invite friends','group-add','soft')+button('Rename group','rename-group','soft'):''}${button('Leave this group','leave-group','danger')}`:button(`${ico('users',18)} Remove friend`,'remove-friend','soft',`data-uid="${e(c?.peerUid||'')}"`)+button(`${ico('shield',18)} Block user`,'block-user','danger',`data-uid="${e(c?.peerUid||'')}"`)+button(`${ico('info',18)} Report user`,'report-user','quiet',`data-uid="${e(c?.peerUid||'')}"`)}</div>`;
+  }
+  if(kind==='firebase-diagnostics'){
+   const issues=payload.results||[],failed=issues.filter(x=>!x.ok);
+   inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Firebase access check</h2><p>${failed.length?`${failed.length} of ${issues.length} reads were denied. Review Firestore Rules for these collections.`:`All ${issues.length} basic Firestore reads succeeded.`}</p><div class="info-list">${issues.map(x=>`<div class="info-person"><span><b>${x.ok?'✓':'✕'} ${e(x.name)}</b><small>${e(x.ok?'Allowed':x.code)}</small></span></div>`).join('')}</div>${failed.length?`<p>Changes to GitHub do not publish Firebase security rules. Back up and merge the rules in the Firebase Console.</p>`:''}<a class="btn soft full" href="https://console.firebase.google.com/project/crodytolaunchingsoon/firestore/databases/-default-/rules" target="_blank" rel="noopener noreferrer">Open Firebase Rules</a>`;
   }
   if(kind==='blocked-list')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Blocked users</h2><p>Unblock someone to allow new friend requests.</p><div class="info-list">${Object.keys(S.blocked).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'User')}<span>${e(S.profiles[uid]?.name||uid)}</span>${button('Unblock','unblock-user','soft',`data-uid="${e(uid)}"`)}</div>`).join('')||'<p>There are no blocked users.</p>'}</div>`;
   if(kind==='rename-group')inner=`<h2>Rename group</h2><p>Choose a name everyone will see.</p><form data-form="rename-group" class="stack-form"><label for="rename-title">Group name</label><input id="rename-title" name="title" maxlength="60" minlength="2" required value="${e(S.chatMeta.title||'')}"><button type="submit" class="btn primary full">Save group name</button></form>`;
@@ -399,6 +410,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='rename-group')return showModal('rename-group');
   if(kind==='leave-group')return action(el,async()=>{if(!confirm('Leave this group? You will no longer receive its messages.'))return;await api.leaveGroup(S.selected);showModal(null);S.selected=null;unlisten(chatSubs);drawMain();toast('You left the group')});
   if(kind==='remove-group-member')return action(el,async()=>{if(!confirm('Remove this person from the group?'))return;await api.removeGroupMember(S.selected,uid);showModal(null);toast('Member removed')});
+  if(kind==='diagnose-firebase')return action(el,async()=>{toast('Checking Firebase access…');const results=await api.diagnosePermissions();showModal('firebase-diagnostics',{results});});
   if(kind==='blocked-list')return showModal('blocked-list');
   if(kind==='unblock-user')return action(el,async()=>{await api.blockUser(uid,false);showModal(null);toast('User unblocked')});
   if(kind==='remove-friend')return action(el,async()=>{if(!confirm('Remove this friend? Your conversation will disappear from both chat lists.'))return;await api.removeFriend(uid);showModal(null);S.selected=null;drawMain();toast('Friend removed')});

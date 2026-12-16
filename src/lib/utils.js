@@ -28,6 +28,8 @@ export const parseError = err => {
   'functions/deadline-exceeded':'The email service took too long to respond. Try again.',
   'functions/failed-precondition': String(err?.message||'Email login is not configured yet.').slice(0,180),
   'storage/unauthorized':'You do not have permission for this file.',
+  'permission-denied':'Firestore denied this operation. Check Firebase Console → Firestore Database → Rules, or your chat access.',
+  'firestore/permission-denied':'Firestore denied access. The app rules may not be published, or you are not a chat member.',
   'auth/network-request-failed':'Connection lost. Check your internet.',
   'auth/invalid-custom-token':'The verification session is invalid. Request another code.'
  };

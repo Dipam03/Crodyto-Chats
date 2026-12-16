@@ -11,6 +11,10 @@ service cloud.firestore {
    return inChat(id) && request.resource.data.senderId == me();
   }
   function isMyBlock(owner) { return signed() && owner == me(); }
+  function neitherBlocked(sender, receiver) {
+   return !exists(/databases/$(database)/documents/blocks/$(sender)/people/$(receiver))
+    && !exists(/databases/$(database)/documents/blocks/$(receiver)/people/$(sender));
+  }
   function canSeeStatus(owner, id) {
    let p = /databases/$(database)/documents/crodytoStatuses/$(owner)/items/$(id);
    return signed() && exists(p) && (owner == me() || me() in get(p).data.visibleTo)
@@ -119,18 +123,22 @@ service cloud.firestore {
   }
 
   match /friendRequests/{pair} {
-   allow get: if signed() && (me() == resource.data.sender || me() == resource.data.receiver);
+   // A missing request must be readable as 'not found' rather than denied.
+   // Existing requests still remain private to their two participants.
+   allow get: if signed() && (resource == null || me() == resource.data.sender || me() == resource.data.receiver);
    allow list: if signed() && (me() == resource.data.sender || me() == resource.data.receiver);
    allow create: if signed() && request.resource.data.sender == me()
     && request.resource.data.receiver != me()
-    && request.resource.data.status == 'pending';
+    && request.resource.data.status == 'pending'
+    && neitherBlocked(request.resource.data.sender, request.resource.data.receiver);
    allow update: if signed()
     && request.resource.data.sender == resource.data.sender
     && request.resource.data.receiver == resource.data.receiver
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
     && (
      (me() == resource.data.receiver && resource.data.status == 'pending'
-      && request.resource.data.status in ['accepted','declined'])
+      && request.resource.data.status in ['accepted','declined']
+      && (request.resource.data.status == 'declined' || neitherBlocked(resource.data.sender,resource.data.receiver)))
      || (me() == resource.data.sender && resource.data.status == 'declined'
       && request.resource.data.status == 'pending')
     );

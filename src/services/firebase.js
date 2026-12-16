@@ -121,12 +121,14 @@ export async function createService(){
   friendRequest:async target=>{
    const me=uid();if(me===target)fail('Cannot add yourself.');
    const existing=await getRelations();if(existing[target])return {status:'already-friends'};
-   const [mine,theirs]=await Promise.all([getDoc(blockedUser(me,target)),getDoc(blockedUser(target,me))]);
-   if(mine.exists()||theirs.exists())fail('This user is blocked.');
+   // A person's private block list is NOT readable by other users. Firestore rules
+   // check both block directions during friend-request creation instead.
+   const mine=await getDoc(blockedUser(me,target));
+   if(mine.exists())fail('Unblock this user before sending a friend request.');
    const id=requestId(me,target),ref=doc(db,'friendRequests',id),before=await getDoc(ref);
    if(before.exists()){
     const data=before.data();
-    if(data.status==='accepted')return {status:'already-friends'};
+    if(data.status==='accepted'){await ensureDirect(target);return {status:'already-friends'};}
     if(data.status==='pending'&&data.sender===target){await updateDoc(ref,{status:'accepted',updatedAt:Date.now()});await ensureDirect(target);return {status:'accepted'};}
     if(data.status==='pending')return {status:'sent'};
     if(data.sender!==me)fail('Ask this person to send a new request.');
@@ -303,6 +305,25 @@ export async function createService(){
    if(![s.data().caller,s.data().callee].includes(uid()))fail('Not part of this call.');
    const batch=writeBatch(db);batch.update(ref,{status:'ended',endedAt:Date.now()});
    batch.delete(doc(db,'crodytoInvites',s.data().callee,'items',callId));await batch.commit();
+  },
+  diagnosePermissions:async()=>{
+   const me=uid();
+   const tests=[
+    ['My profile',()=>getDoc(user(me))],
+    ['Username search',()=>getDocs(query(collection(db,'users'),limit(1)))],
+    ['Chat list',()=>getDocs(roomQuery())],
+    ['Incoming friend requests',()=>getDocs(query(requests(),where('receiver','==',me),limit(1)))],
+    ['Private block list',()=>getDocs(query(collection(db,'blocks',me,'people'),limit(1)))],
+    ['My statuses',()=>getDocs(query(collection(db,'crodytoStatuses',me,'items'),limit(1)))],
+    ['Incoming calls',()=>getDocs(query(collection(db,'crodytoInvites',me,'items'),limit(1)))],
+    ['New friend request lookup',()=>getDoc(doc(db,'friendRequests',requestId(me,'crodyto-permission-test-placeholder')))]
+   ];
+   const report=[];
+   for(const [name,probe] of tests){
+    try{await probe();report.push({name,ok:true})}
+    catch(err){report.push({name,ok:false,code:String(err.code||'unknown'),message:String(err.message||'')})}
+   }
+   return report;
   },
   registerNotifications:async()=>{
    if(!('Notification' in window))fail('Browser notifications are not supported here.');

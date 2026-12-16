@@ -21,6 +21,14 @@ Open https://console.firebase.google.com/project/crodytolaunchingsoon/firestore/
 
 The new rules restrict reading chat messages to `chatRooms/{chatId}.participants`, protect user profiles by Auth UID, limit story visibility to the owner's `visibleTo` list, and scope calls and media to their parent chat. Review them with a Firebase Rules emulator before production: not all rule paths have been live tested.
 
+### Fixing `Missing or insufficient permissions`
+
+The GitHub website and Firebase Rules are deployed separately. **Pushing source code does not update the live Firebase rules.** In Settings → **Check Firebase permissions**, the signed-in app now shows exactly which Firestore collection reads pass or fail.
+
+The rules in this repository fix two client-side causes of this error: the app no longer reads another user's private block list, and a missing friend-request document returns 'not found' rather than an access-denied error. Existing requests stay private; the rules reject new requests if either person has blocked the other. These fixes require the reviewed rules to be published in Firebase Console.
+
+**Do not blindly run `firebase deploy --only firestore:rules`** while the same Firestore project serves the old Vercel app or other Crodyto products: the deployed rules overwrite the existing rules for the database. Back up existing rules, merge carefully, and publish the combined rules in Console. Never temporarily change Firestore rules to `allow read, write: if true`.
+
 ## 3. Login
 
 Normal app `/`: sign in with the **same email and password** as in the old Vercel version. For new users, select **Create an account**. For forgotten passwords use the reset link. You can also enable Google and Email Link in Authentication → Sign-in method and add `dipam03.github.io` under Authentication → Settings → Authorized domains.

@@ -39,6 +39,15 @@ try{
  await assertSucceeds(getDocs(query(collection(alice,'chatRooms','legacyRoom','messages'),orderBy('timestamp','desc'),limit(120))));
  await assertSucceeds(getDoc(doc(bob,'crodytoMedia','image1')));
  await assertFails(getDoc(doc(eve,'crodytoMedia','image1')));
+ // Missing requests must not throw permission-denied: client checks before creating.
+ const noRequest=await assertSucceeds(getDoc(doc(alice,'friendRequests','5xalice_3xeve')));
+ assert.equal(noRequest.exists(),false);
+ // Private block lists remain hidden; rules do the cross-user checks safely.
+ await assertSucceeds(setDoc(doc(alice,'blocks','alice','people','eve'),{at:Date.now()}));
+ await assertFails(getDoc(doc(eve,'blocks','alice','people','eve')));
+ await assertFails(setDoc(doc(eve,'friendRequests','blocked_eve_to_alice'),{
+  sender:'eve',receiver:'alice',status:'pending',at:Date.now(),updatedAt:Date.now()
+ }));
  await assertSucceeds(setDoc(doc(alice,'friendRequests','5xalice_3xbob'),{
   sender:'alice',receiver:'bob',status:'pending',at:Date.now(),updatedAt:Date.now()
  }));

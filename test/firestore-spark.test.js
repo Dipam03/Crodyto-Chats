@@ -38,3 +38,13 @@ test('Spark client uses Firestore, Firebase email/password login and no paid pro
  assert.match(rules,/match \/crodytoInvites/);assert.match(rules,/match \/crodytoMedia/);
  assert.doesNotMatch(rules,/allow read, write: if true/);
 });
+
+
+test('friend-request checks never read other people private block list',()=>{
+ const src=fs.readFileSync(new URL('../src/services/firebase.js',import.meta.url),'utf8');
+ const rules=fs.readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');
+ assert.doesNotMatch(src,/getDoc\(blockedUser\(target,me\)\)/);
+ assert.match(rules,/function neitherBlocked/);
+ assert.match(rules,/resource == null \|\| me\(\) == resource\.data\.sender/);
+ assert.match(src,/diagnosePermissions:async/);
+});
