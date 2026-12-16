@@ -239,8 +239,14 @@ try{
 
  // Real client acceptance sequence, including the multi-location friendship transaction.
  // The accepting user has a request but is not yet a chat member.
- const dmId='dm_7xcharlie3xeve',acceptNow=Date.now();
+ const acceptNow=Date.now(),legacyDmId='dm_7xcharlie3xeve';
  await assertSucceeds(eve.ref('requests/charlie/eve').set({uid:'eve',name:'Eve',username:'eve',at:acceptNow}));
+ // An unrelated owner can squat the old predictable DM path, permanently
+ // blocking acceptance under the old client. A push-key room must still work.
+ await assertSucceeds(eve.ref('chats/'+legacyDmId).set({kind:'direct',createdBy:'eve',title:'',createdAt:acceptNow,updatedAt:acceptNow}));
+ await assertFails(charlie.ref('chats/'+legacyDmId).set({kind:'direct',createdBy:'charlie',title:'',createdAt:acceptNow,updatedAt:acceptNow}));
+ const dmId='dm_'+charlie.ref('chats').push().key;
+ assert.notEqual(dmId,legacyDmId,'new DM must not rely on predictable UID pair');
  await assertFails(charlie.ref('chats/'+dmId).once('value'));
  await assertSucceeds(charlie.ref('userChats/charlie/'+dmId).once('value'));
  await assertSucceeds(charlie.ref('chats/'+dmId).set({kind:'direct',createdBy:'charlie',title:'',createdAt:acceptNow,updatedAt:acceptNow}));
