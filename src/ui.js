@@ -620,20 +620,26 @@ export function createUI(root,api,{demo=false}={}){
   host.querySelector('[data-action="toggle-camera"]')?.classList.toggle('active',!!details.cameraOff);
   // Ended/toast events are handled above, without re-creating the call screen.
  }
+ function updateStatusCount(owner,statusId){
+  const data=S.statusEngagement[owner+':'+statusId];
+  if(!data)return;
+  const social=[...root.querySelectorAll('.status-social')].find(el=>el.dataset.owner===owner&&el.dataset.id===statusId);
+  if(!social)return;
+  const liked=data.likes.some(person=>person.uid===S.me.uid),like=social.querySelector('[data-action="status-like"]');
+  if(like){like.classList.toggle('liked',liked);like.setAttribute('aria-pressed',String(liked));}
+  const count=[...root.querySelectorAll('.status-social-count')].find(el=>el.dataset.owner===owner&&el.dataset.id===statusId);
+  if(count)count.textContent=owner===S.me.uid?
+   `${data.likes.length} likes · ${data.comments.length} private replies`:
+   `${liked?'You liked this status':'You can like this status'} · Replies go to chat`;
+ }
  async function refreshStatusSocial(owner,statusId){
   if(!api.getStatusEngagement)return;
   const data=await api.getStatusEngagement(owner,statusId);
   S.statusEngagement[owner+':'+statusId]=data;
-  const social=[...root.querySelectorAll('.status-social')].find(el=>el.dataset.owner===owner&&el.dataset.id===statusId);
-  if(social){
-   const liked=data.likes.some(person=>person.uid===S.me.uid),like=social.querySelector('[data-action="status-like"]');
-   if(like){like.classList.toggle('liked',liked);like.setAttribute('aria-pressed',String(liked));}
-   const count=[...root.querySelectorAll('.status-social-count')].find(el=>el.dataset.owner===owner&&el.dataset.id===statusId);
-   if(count)count.textContent=`${data.likes.length} likes · ${data.comments.length} comments`;
-  }
+  updateStatusCount(owner,statusId);
   if(S.modal?.kind==='status-comments'&&S.modal.owner===owner&&S.modal.statusId===statusId){
    const target=root.querySelector('.status-comments-list');
-   if(target)target.innerHTML=data.comments.length?data.comments.map(c=>`<div class="status-comment"><b>${e(S.profiles[c.author]?.name||'Friend')}</b><p>${e(c.text)}</p><small>${timeAgo(c.at)}</small></div>`).join(''):'<p class="status-comments-empty">No comments yet. Be the first!</p>';
+   if(target)target.innerHTML=data.comments.length?data.comments.map(c=>`<div class="status-comment"><b>${e(S.profiles[c.author]?.name||'Friend')}</b><p>${e(c.text)}</p><small>${timeAgo(c.at)}</small>${c.chatId?button('Open chat','open-status-reply-chat','soft',`data-id="${e(c.chatId)}"`):''}</div>`).join(''):'<p class="status-comments-empty">No replies yet.</p>';
   }
  }
  async function saveMedia(path,name){
