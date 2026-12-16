@@ -1,5 +1,6 @@
 import {escapeHtml as e,initials,timeAgo,formatTime,formatBytes,normalizeUsername,validUsername,parseError,canUseCalling,isAllowedMedia} from './lib/utils.js';
 import {createCalling} from './calling.js';
+import {callEndLabels} from './lib/call-state.js';
 import {safeFilename} from './lib/utils.js';
 
 const paths={
@@ -49,7 +50,7 @@ const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'https:/
 
 export function createUI(root,api,{demo=false}={}){
  const S={me:null,profile:null,tab:'chats',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,theme:localStorage.getItem('crodyto-theme')||'light',active:false};
- let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null;
+ let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null,busyInviteIds=new Set();
  document.documentElement.dataset.theme=S.theme;
  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;updateInstallVisibility()});
  window.addEventListener('appinstalled',()=>{installPrompt=null;toast('App installed!');updateInstallVisibility()});
@@ -69,7 +70,7 @@ export function createUI(root,api,{demo=false}={}){
  }
  const action=async(button,callback)=>{if(button?.disabled)return;button&&(button.disabled=true);try{await callback()}catch(err){showError(err)}finally{if(button?.isConnected)button.disabled=false}};
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){hideIncomingBanner();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;shell=false;S.active=false;}
+ function cleanup(){hideIncomingBanner();busyInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -117,9 +118,22 @@ export function createUI(root,api,{demo=false}={}){
    unsubs.push(api.watchBlocked((data,err)=>{if(err)return showError(err);S.blocked=data||{};if(S.modal?.kind==='blocked-list')showModal('blocked-list');for(const uid of Object.keys(S.blocked))fetchProfile(uid);}));
    unsubs.push(api.watchIncomingCalls((data,err)=>{
     if(err)return showError(err);
-    const offers=Object.values(data||{}),first=offers[0];
+    const offers=Object.values(data||{});
     if(S.incoming&&!offers.some(x=>x.callId===S.incoming.callId)){S.incoming=null;hideIncomingBanner();}
-    if(first&&!S.incoming&&!calling?.state()?.active){S.incoming=first;showIncoming(first);}
+    const active=calling?.state()?.active;
+    for(const offer of offers){
+     if(offer.callId===S.incoming?.callId)continue;
+     if((active||S.incoming)&&!busyInviteIds.has(offer.callId)){
+      busyInviteIds.add(offer.callId);
+      api.endCall(offer.chatId,offer.callId,'busy').catch(err=>console.warn('Could not reject a second call',err));
+     }else if(!active&&!S.incoming){
+      S.incoming=offer;
+      showIncoming(offer);
+      if(document.visibilityState==='visible'){
+       api.acknowledgeCall(offer.chatId,offer.callId).catch(err=>console.warn('Call delivery acknowledgement failed',err));
+      }
+     }
+    }
    }));
    unsubs.push(api.online());
    calling=createCalling(api,S.me.uid,{onEvent:handleCallEvent});
@@ -353,15 +367,17 @@ export function createUI(root,api,{demo=false}={}){
  }
  function handleCallEvent(event,details){
   if(event==='issue')toast(details.message,'error');
+  if(event==='ended'){toast(callEndLabels[details.reason]||'Call ended');return;}
+  if(event==='timeout'){toast('No answer');return;}
   if(event==='idle'){S.callState=null;$('call-host')?.replaceChildren();return;}
   S.callState=details;const host=$('call-host');if(!host)return;
   if(event==='streams'&&!host.firstElementChild||!host.firstElementChild){host.innerHTML=`<div class="call-overlay"><div class="call-view"><div class="call-top">${brand()}<b>Crodyto Calls</b></div><div class="call-video-grid"><video id="call-remote" autoplay playsinline></video><video id="call-local" autoplay playsinline muted></video></div><div class="call-footer"><div><b id="call-peer">${e(chatTitle(S.inbox[details.chatId])||'Calling…')}</b><p id="call-label">Connecting securely…</p></div><div class="call-buttons"><button class="call-control" type="button" data-action="toggle-mic" aria-label="Mute microphone">${ico('mic',22)}</button><button class="call-control" type="button" data-action="toggle-camera" aria-label="Toggle camera">${ico('video',22)}</button><button class="call-control hangup" type="button" data-action="end-call" aria-label="End call">${ico('phone',22)}</button></div></div></div></div>`}
   if(details.local&&$('call-local'))$('call-local').srcObject=details.local;
   if(details.remote&&$('call-remote'))$('call-remote').srcObject=details.remote;
-  if($('call-label'))$('call-label').textContent=event==='ringing'?'Ringing…':event==='connected'?'Connected':details.status||'Connecting…';
+  const label={streams:details.direction==='incoming'?'Connecting…':'Calling…',calling:'Calling…',ringing:'Ringing…',connected:'Connected'}[event];if(label&&$('call-label'))$('call-label').textContent=label;
   host.querySelector('[data-action="toggle-mic"]')?.classList.toggle('active',!!details.muted);
   host.querySelector('[data-action="toggle-camera"]')?.classList.toggle('active',!!details.cameraOff);
-  if(event==='ended')toast('Call ended');
+  // Ended/toast events are handled above, without re-creating the call screen.
  }
  async function saveMedia(path,name){
   if(!path)throw Error('Media file is missing.');
@@ -492,7 +508,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='install'){const download=validApkUrl();if(download)window.location.assign(download);else toast('Android APK unavailable.');return}
   if(kind==='call')return action(el,async()=>{if(demo)throw Error('Live calls require Firebase.');if(!canUseCalling())throw Error('Calls require HTTPS and microphone permissions.');await calling.start(S.selected,el.dataset.type)});
   if(kind==='accept-call')return action(el,async()=>{const incoming=S.incoming;if(!incoming)return;S.incoming=null;hideIncomingBanner();await calling.answer(incoming)});
-  if(kind==='decline-call')return action(el,async()=>{const incoming=S.incoming;S.incoming=null;hideIncomingBanner();if(incoming)await api.endCall(incoming.chatId,incoming.callId)});
+  if(kind==='decline-call')return action(el,async()=>{const incoming=S.incoming;S.incoming=null;hideIncomingBanner();if(incoming)await api.endCall(incoming.chatId,incoming.callId,'declined')});
   if(kind==='end-call')return action(el,()=>calling.end());
   if(kind==='toggle-mic')return calling.toggleMute();
   if(kind==='toggle-camera')return calling.toggleCamera();
@@ -512,7 +528,12 @@ export function createUI(root,api,{demo=false}={}){
   if(event.target.id==='media-file'){const file=event.target.files?.[0];if(file)uploadFile(file).catch(showError)}
   if(event.target.id==='avatar-file'){const file=event.target.files?.[0];if(!file)return;if(!/^image\/(jpeg|png|webp|gif)$/.test(file.type)||file.size>5*1048576){toast('Select an image under 5 MB.','error');return}S.pendingAvatar=file;toast(`Selected ${file.name}. Save profile to upload.`)}
  });
- window.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.selected)markReadLater()});
+ window.addEventListener('visibilitychange',()=>{
+   if(document.visibilityState==='visible'&&S.selected)markReadLater();
+   if(document.visibilityState==='visible'&&S.incoming&&!calling?.state()?.active){
+    api.acknowledgeCall(S.incoming.chatId,S.incoming.callId).catch(err=>console.warn('Call delivery acknowledgement failed',err));
+   }
+  });
  api.authChanged(async user=>{
   const n=++session;S.me=user;S.otpStage='email';
   if(!user){cleanup();S.profile=null;authScreen();return}
