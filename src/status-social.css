@@ -104,3 +104,8 @@
  .profile-chat{width:42px;height:44px}
  .mobile-back{min-width:44px;min-height:44px}
 }
+
+/* Demo-only floating badge must never block the top-right account button. */
+@media(min-width:561px){
+ .preview-banner{right:82px}
+}
