@@ -2,6 +2,7 @@ import {escapeHtml as e,initials,timeAgo,formatTime,formatBytes,normalizeUsernam
 import {createCalling} from './calling.js';
 import {callEndLabels} from './lib/call-state.js';
 import {safeFilename} from './lib/utils.js';
+import {Capacitor} from '@capacitor/core';
 
 const paths={
  chat:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
@@ -228,7 +229,7 @@ export function createUI(root,api,{demo=false}={}){
    <button class="settings-row" data-action="status-privacy">${ico('shield')}<span><b>Status privacy</b><small>Choose who can see your status</small></span>${ico('arrow',17)}</button>
     <button class="settings-row" data-action="close-friends">${ico('heart')}<span><b>Close friends</b><small>Private audience list</small></span>${ico('arrow',17)}</button>
     <button class="settings-row" data-action="blocked-list">${ico('shield')}<span><b>Blocked users</b><small>Manage who can contact you</small></span>${ico('arrow',17)}</button>
-   <button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Crodyto Chats for Android (.apk)</small></span>${ico('arrow',17)}</button>
+   ${!Capacitor.isNativePlatform()?`<button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Crodyto Chats for Android (.apk)</small></span>${ico('arrow',17)}</button>`:''}
    <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
    <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Auth and Firestore rules protect access.</div></div>`;
   }
@@ -624,7 +625,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='theme'){S.theme=S.theme==='dark'?'light':'dark';localStorage.setItem('crodyto-theme',S.theme);document.documentElement.dataset.theme=S.theme;drawSidebar();return}
   if(kind==='notifications')return action(el,async()=>{await api.registerNotifications();toast('Browser alerts enabled while this app is open (not background push)')});
   if(kind==='logout')return action(el,()=>api.signOut());
-  if(kind==='install'){const download=validApkUrl();if(download)window.location.assign(download);else toast('Android APK unavailable.');return}
+  if(kind==='install'){if(Capacitor.isNativePlatform())return;const download=validApkUrl();if(download)window.location.assign(download);else toast('Android APK unavailable.');return}
   if(kind==='call')return action(el,async()=>{if(demo)throw Error('Live calls require Firebase.');if(!canUseCalling())throw Error('Calls require HTTPS and microphone permissions.');await calling.start(S.selected,el.dataset.type)});
   if(kind==='accept-call')return action(el,async()=>{const incoming=S.incoming;if(!incoming)return;S.incoming=null;handledInviteIds.add(incoming.callId);hideIncomingBanner();try{await calling.answer(incoming)}catch(error){handledInviteIds.delete(incoming.callId);throw error}});
   if(kind==='decline-call')return action(el,async()=>{const incoming=S.incoming;S.incoming=null;hideIncomingBanner();if(incoming)await api.endCall(incoming.chatId,incoming.callId,'declined')});
