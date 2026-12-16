@@ -234,7 +234,17 @@ export function createUI(root,api,{demo=false}={}){
   const search=$('sidebar-search-area');
   search.innerHTML=S.tab==='chats'?`<label class="search-box">${ico('search',18)}<input id="sidebar-search" aria-label="Search conversations" placeholder="Search conversations" value="${e(S.search)}"></label><div class="filters">${['all','unread','groups','pinned'].map(k=>`<button type="button" class="filter ${S.filter===k?'selected':''}" data-action="filter" data-filter="${k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div><button type="button" class="memo-shortcut" data-action="open-memo">${ico('star',19)}<span><b>Keep Memo</b><small>Notes and saved messages · Only you</small></span>${ico('arrow',16)}</button>`:S.tab==='friends'?`<label class="search-box">${ico('search',18)}<input id="sidebar-search" aria-label="Search friends" placeholder="Search your friends" value="${e(S.search)}"></label>`:'';
   const panel=$('sidebar-content');
-  if(S.tab==='status'){
+  if(S.tab==='home'){
+   const countChats=Object.keys(S.inbox).length,countFriends=Object.keys(S.friends).length,countRequests=Object.keys(S.requests).length;
+   panel.innerHTML=`<section class="line-home-profile">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}<div><h2>${e(S.profile.name)}</h2><small>@${e(S.profile.username)}</small><p>${e(S.profile.bio||'Stay close with Crodyto')}</p></div><button type="button" class="icon-button" data-action="profile" aria-label="Edit my profile">${ico('edit',18)}</button></section>
+   <div class="list-heading">YOUR SPACE</div><div class="line-home-stats"><button type="button" data-action="tab" data-tab="chats"><b>${countChats}</b><span>Chats</span></button><button type="button" data-action="tab" data-tab="friends"><b>${countFriends}</b><span>Friends</span></button><button type="button" data-action="tab" data-tab="requests"><b>${countRequests}</b><span>Requests</span></button></div>
+   <div class="list-heading">QUICK ACCESS</div><div class="line-shortcuts">
+    <button type="button" data-action="open-memo">${ico('star',21)}<span><b>Keep Memo</b><small>Your private messages and notes</small></span>${ico('arrow',16)}</button>
+    <button type="button" data-action="find-friend">${ico('userplus',21)}<span><b>Add friends</b><small>Find people by username</small></span>${ico('arrow',16)}</button>
+    <button type="button" data-action="new-group">${ico('group',21)}<span><b>New group</b><small>Chat with your people</small></span>${ico('arrow',16)}</button>
+    <button type="button" data-action="create-status">${ico('status',21)}<span><b>Share an update</b><small>Choose who sees your status</small></span>${ico('arrow',16)}</button>
+   </div>`;
+  }else if(S.tab==='status'){
    const rows=statusRows();panel.innerHTML=`<div class="status-intro"><b>Updates</b><small>Updates disappear after 24 hours</small>${button(`${ico('plus',17)} Add status`,'create-status','primary')}</div><div class="status-list">${rows.map(({uid,items,profile})=>{const mine=uid===S.me.uid,latest=items.at(-1);return `<button class="status-row" data-action="view-status" data-uid="${e(uid)}"><span class="status-ring ${items.length?'is-active':''}">${avatar(profile.name||'Friend',{path:profile.avatarPath})}</span><span class="status-row-copy"><b>${e(mine?'My status':profile.name||'Friend')}</b><small>${items.length?`${items.length} update${items.length===1?'':'s'} · ${timeAgo(latest?.at)}`:mine?'Tap to post an update':'No updates'}</small></span>${mine?ico('plus',19):''}</button>`}).join('')}</div>`;
   }else if(S.tab==='chats'){
    const rows=inboxRows();panel.innerHTML=rows.length?`<div class="list-heading">${S.filter==='all'?'RECENT CHATS':e(S.filter.toUpperCase())}<span>${rows.length}</span></div><div class="chat-list">${rows.map(chatRow).join('')}</div>`:`<div class="side-empty"><div class="side-empty-icon">${ico('chat',26)}</div><b>No conversations found</b><p>Connect with a friend to start chatting.</p>${button('Find friends','find-friend','soft')}</div>`;
@@ -263,9 +273,13 @@ export function createUI(root,api,{demo=false}={}){
  }
  function drawMain(){
   const main=$('conversation');if(!main)return;
+  if(S.tab==='home'){
+   main.innerHTML=`<section class="line-home-main"><div class="line-home-hero"><span class="welcome-label">YOUR SPACE · CRODYTO</span><h2>Everything starts with a hello.</h2><p>Keep conversations, friends and the moments that matter all in one place.</p><div class="line-home-actions"><button type="button" class="btn primary" data-action="tab" data-tab="chats">${ico('chat',18)} Open Chats</button><button type="button" class="btn soft" data-action="open-memo">${ico('star',18)} Keep Memo</button></div></div><div class="line-home-feature-grid"><button type="button" data-action="tab" data-tab="friends">${ico('users',27)}<b>Your friends</b><span>Stay connected</span></button><button type="button" data-action="tab" data-tab="status">${ico('status',27)}<b>Updates</b><span>Share your day</span></button><button type="button" data-action="new-group">${ico('group',27)}<b>Groups</b><span>Better together</span></button><button type="button" data-action="account-settings">${ico('settings',27)}<b>Customize</b><span>Make it yours</span></button></div></section>`;
+   return;
+  }
   if(S.tab==='status'){drawStatusMain();return;}
   if(!S.selected||!S.inbox[S.selected]){
-   main.innerHTML=`<div class="welcome-screen"><div class="welcome-art"><div class="welcome-circle">${ico('chat',58)}</div><span class="art-dot dot-1"></span><span class="art-dot dot-2"></span></div><span class="welcome-label">CONNECT · SHARE · BELONG</span><h2>Your next great<br>conversation awaits.</h2><p>Choose a chat to get started, or find someone new to connect with.</p>${button(`${ico('userplus',18)} Find a friend`,'find-friend','primary')}<div class="welcome-foot">${ico('shield',16)} Private conversations powered by Firebase</div></div>`;
+   main.innerHTML=`<div class="welcome-screen"><div class="welcome-art"><div class="welcome-circle">${ico('chat',58)}</div><span class="art-dot dot-1"></span><span class="art-dot dot-2"></span></div><span class="welcome-label">CONNECT · SHARE · BELONG</span><h2>Your next great<br>conversation awaits.</h2><p>Choose a chat to get started, or find someone new to connect with.</p>${button(`${ico('userplus',18)} Find a friend`,'find-friend','primary')}${button(`${ico('star',18)} Keep Memo`,'open-memo','soft')}<div class="welcome-foot">${ico('shield',16)} Private conversations powered by Firebase</div></div>`;
    return;
   }
   const c=S.inbox[S.selected];const title=chatTitle(c);
@@ -605,6 +619,23 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='filter'){S.filter=el.dataset.filter;drawSidebar();return}
   if(kind==='back')return goBack();
   if(kind==='open-chat')return action(el,()=>openChat(id));
+   if(kind==='open-memo')return action(el,async()=>{
+    if(!api.openMemo)throw Error('Keep Memo is unavailable in this version.');
+    const created=await api.openMemo();
+    if(!created?.chatId)throw Error('Keep Memo could not be opened.');
+    S.inbox[created.chatId]??={chatId:created.chatId,kind:'memo',title:'Keep Memo',lastText:'Only you can read this',updatedAt:Date.now()};
+    if(S.modal)showModal(null);
+    await openChat(created.chatId);
+   });
+   if(kind==='toggle-pin'){
+    if(!S.selected)return;
+    if(S.pins.has(S.selected))S.pins.delete(S.selected);else S.pins.add(S.selected);
+    try{localStorage.setItem('crodyto-pins-'+S.me.uid,JSON.stringify([...S.pins]))}catch{}
+    el.classList.toggle('pinned',S.pins.has(S.selected));el.setAttribute('aria-pressed',String(S.pins.has(S.selected)));
+    el.title=S.pins.has(S.selected)?'Unpin conversation':'Pin conversation';
+    drawSidebar();toast(S.pins.has(S.selected)?'Chat pinned':'Chat unpinned');
+    return;
+   }
   if(kind==='account-menu')return showModal('account-menu');
   if(kind==='account-settings'){showModal(null);setTab('settings');return;}
   if(kind==='my-status'){showModal(null);setTab('status');showModal('view-status',{uid:S.me.uid});return;}
