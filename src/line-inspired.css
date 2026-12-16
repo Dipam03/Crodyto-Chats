@@ -117,3 +117,9 @@
  .line-home-feature-grid{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){.sticker-choice,.line-shortcuts button{transition:none}}
+
+/* Demo badge must not obstruct the account menu or conversation toolbar. */
+@media(min-width:561px){
+ .preview-banner{top:78px;right:14px;pointer-events:none}
+ .preview-banner a{pointer-events:auto}
+}
