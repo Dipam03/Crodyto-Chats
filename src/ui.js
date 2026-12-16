@@ -1082,8 +1082,8 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='chat-albums')return extras.open('albums');
   if(kind==='chat-polls')return extras.open('polls');
   if(kind==='export-chat')return extras.open('backup');
-  if(kind==='share-invite')return extras.open('invite');
-  if(kind==='discover-communities')return extras.open('communities');
+  if(kind==='share-invite'){showModal(null);return extras.open('invite');}
+  if(kind==='discover-communities'){showModal(null);return extras.open('communities');}
   if(kind==='leave-community')return action(el,async()=>{
    if(!confirm('Leave this community?'))return;
    await api.leaveCommunity(S.selected);showModal(null);leaveChat();drawSidebar();drawMain();toast('Left community');
