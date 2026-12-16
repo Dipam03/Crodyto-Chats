@@ -9,6 +9,18 @@
         ".validate": "newData.hasChildren(['uid','name','username']) && newData.child('uid').val() === $uid && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 60 && newData.child('username').isString() && root.child('usernames').child(newData.child('username').val()).val() === $uid && (!data.exists() || data.child('username').val() === newData.child('username').val())",
         "$other": {
           ".validate": "$other !== 'bio' || (newData.isString() && newData.val().length <= 180)"
+        },
+        "discoverable": {
+          ".validate": "newData.isBoolean()"
+        },
+        "publicConnections": {
+          ".validate": "newData.hasChildren()",
+          "$peer": {
+            ".validate": "newData.val() === true && $peer !== $uid && root.child('friends').child($uid).child($peer).exists()"
+          }
+        },
+        "avatarPath": {
+          ".validate": "newData.isString() && newData.val().length <= 512"
         }
       }
     },
