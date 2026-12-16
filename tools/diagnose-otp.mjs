@@ -1,3 +1,5 @@
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
 // Safe deployment check: this calls requestOtp with an INVALID email to avoid sending email.
 // It cannot validate Resend sender configuration or actual email deliverability.
 export const endpoint='https://asia-southeast1-crodytolaunchingsoon.cloudfunctions.net/requestOtp';
@@ -22,7 +24,7 @@ export async function checkEndpoint(fetchImpl=fetch) {
  let body=null;try{body=await response.json();}catch{}
  return {status:response.status,...classifyResponse(response.status,body)};
 }
-const executed=process.argv[1] && import.meta.url===new URL('file://'+process.argv[1].replaceAll('\\','/')).href;
+const executed=process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href;
 if(executed){
  console.log('Probing Crodyto Chats requestOtp (invalid email; no OTP will be sent).');
  try{
