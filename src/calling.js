@@ -52,7 +52,7 @@ export function createCalling(api,me,hooks={}){
   try{
    const offer=await pc.createOffer();await pc.setLocalDescription(offer);
    const data=await api.startCall(id,type,pc.localDescription.sdp);callId=data.callId;
-   bind();await flush();emit('calling',{});
+   emit('calling',{});bind();await flush();
    const expectedId=callId;
    ringTimer=setTimeout(()=>{
     if(callId===expectedId&&currentDirection==='outgoing'&&pc&&!pc.remoteDescription){
