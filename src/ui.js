@@ -323,7 +323,7 @@ export function createUI(root,api,{demo=false}={}){
   S.tab='chats';root.querySelectorAll('.rail-item').forEach(n=>n.classList.toggle('active',n.dataset.tab==='chats'));
   drawSidebar();drawMain();root.querySelector('.app-shell')?.classList.add('mobile-chat');
   if(changedChat)history.pushState({crodytoScreen:'chat',chatId},'');
-  chatSubs.push(api.watchMessages(chatId,(items,err)=>{if(S.selected!==chatId)return;if(err)return showError(err);S.messages=items||[];
+  chatSubs.push(api.watchMessages(chatId,(items,err)=>{if(S.selected!==chatId)return;if(err){showError(err);const list=$('message-list');if(list)list.innerHTML='<div class="side-empty"><b>Messages unavailable</b><p>Check your Firebase Realtime Database permissions and connection, then reopen this chat.</p></div>';return;}S.messages=items||[];
    for(const m of S.messages)if(m.sender&&!S.profiles[m.sender])fetchProfile(m.sender);
    drawMessages();if(S.messages.length)markReadLater();}));
   chatSubs.push(api.watchReceipts(chatId,(data,err)=>{if(!err&&S.selected===chatId){S.receipts=data||{};drawMessages()}}));
