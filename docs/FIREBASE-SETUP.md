@@ -109,3 +109,16 @@ Optionally configure backend `PUBLIC_APP_URL=https://your-https-site.example/` s
 - Schedule backups and monitor Functions/RTDB/Storage usage, authentication abuse and Resend delivery complaints.
 - `reports` contains user-submitted complaints, but this bundle has no moderation dashboard. Establish a private admin-only workflow.
 - Email addresses, usernames, messages and uploaded files are personal data; publish an appropriate privacy policy and retention process before a public launch.
+
+## 8. Check the live OTP endpoint without sending an email
+
+Run `npm run diagnose:otp` after installing Node dependencies. This calls `requestOtp` with an intentionally invalid email (so no OTP is sent) and checks whether Firebase Cloud Functions responds with the expected validation error. It cannot verify Resend itself, the Firebase runtime secrets, or real inbox delivery. The GitHub **Quality checks** workflow also runs this as a non-blocking diagnostic.
+
+A deployed frontend does **not** deploy this function. To activate passwordless email OTP, configure `OTP_SECRET`, `RESEND_API_KEY` and `RESEND_FROM` in **Firebase Secret Manager** using the commands above, then run:
+
+```powershell
+firebase deploy --only functions:requestOtp,functions:verifyOtp --project crodytolaunchingsoon
+firebase functions:log --only requestOtp --project crodytolaunchingsoon
+```
+
+Use a **verified Resend sender domain**. A Resend integration connected to ChatGPT or your browser does not automatically configure Firebase Functions secrets. If Firebase backend deployment is not accessible through this chat, run these commands locally while authenticated to your own Firebase project. Do not paste API keys into the chat or repository.
