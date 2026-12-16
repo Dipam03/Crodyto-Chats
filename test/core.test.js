@@ -54,6 +54,7 @@ test('Realtime Database rules deny untrusted public writes and protect social pr
 test('original Crodyto stickers are real text-backed RTDB messages, not media uploads',()=>{
  const live=read('src/services/realtime.js');
  assert.match(live,/\['image','video','audio'\]\.includes\(type\)&&!data\.path/);
- assert.match(live,/text:\(type==='text'\|\|type==='sticker'\)\?text:''/);
+ assert.match(live,/const message=\{sender:mine\(\),type,text,at:now/);
+ assert.match(live,/if\(text\.length>4000\)fail\('Media caption/);
  assert.match(read('src/ui.js'),/data-action="send-sticker"/);
 });

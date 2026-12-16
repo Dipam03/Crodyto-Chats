@@ -58,7 +58,7 @@ const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'https:/
 const ORIGINAL_STICKERS=['🐻','🐱','🐼','🐸','🐶','🦊','🐧','🐰','🥳','😎','😍','😂','🥹','😭','😴','🤩','🫶','💚','💙','✨','🎉','💯','🔥','🚀'];
 
 export function createUI(root,api,{demo=false}={}){
- const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,foundStatus:'none',otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
+ const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,foundStatus:'none',otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,pendingMedia:null,uploading:false,uploadProgress:0,incoming:null,callState:null,statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
  let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null,busyInviteIds=new Set(),handledInviteIds=new Set();
  document.documentElement.dataset.theme=S.theme;
   document.documentElement.dataset.accent=S.accent;
@@ -89,7 +89,7 @@ export function createUI(root,api,{demo=false}={}){
   }
  });
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.found=null;S.foundStatus='none';S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
+ function cleanup(){clearPendingMedia();extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.found=null;S.foundStatus='none';S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -216,6 +216,7 @@ export function createUI(root,api,{demo=false}={}){
  function navBtn(icon,tab,label){return `<button class="rail-item ${S.tab===tab?'active':''}" data-action="tab" data-tab="${tab}" aria-label="${label}" title="${label}">${ico(icon,22)}<span>${label}</span>${tab==='requests'?'<i class="nav-dot" hidden></i>':''}</button>`;}
  function updateNavBadges(){root.querySelectorAll('.rail-item[data-tab="requests"] .nav-dot').forEach(x=>x.hidden=!Object.keys(S.requests).length)}
  function leaveChat(){
+  clearPendingMedia();
   extras.close();
   const previous=S.selected;
   clearTimeout(typingTimeout);
@@ -317,10 +318,10 @@ export function createUI(root,api,{demo=false}={}){
   main.innerHTML=`<div class="chat-header"><div class="chat-header-left"><button type="button" class="icon-button mobile-back" data-action="back" aria-label="Back to messages">${ico('back')}</button>${avatar(title,{group:c.kind==='group',path:S.profiles[c.peerUid]?.avatarPath})}<button class="chat-heading" data-action="chat-info" aria-label="View conversation details"><b id="chat-heading-name">${e(title)}</b><small id="chat-status">${c.kind==='group'?'Group conversation':'Tap to view details'}</small></button></div><div class="chat-header-actions"><button type="button" class="icon-button pin-chat ${S.pins.has(c.chatId)?'pinned':''}" data-action="toggle-pin" title="${S.pins.has(c.chatId)?'Unpin':'Pin'} conversation" aria-label="Pin or unpin conversation" aria-pressed="${S.pins.has(c.chatId)}">${ico('star')}</button>${c.kind==='direct'?`<button class="icon-button" data-action="call" data-type="audio" title="Audio call" aria-label="Audio call">${ico('phone')}</button><button class="icon-button" data-action="call" data-type="video" title="Video call" aria-label="Video call">${ico('video')}</button>`:''}<button class="icon-button" data-action="chat-info" aria-label="Chat details" title="Chat details">${ico('dots')}</button><button type="button" class="profile-inline profile-chat" data-action="account-menu" aria-label="My profile and privacy">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button></div></div>
    <div class="message-area" id="message-area"><div class="message-list" id="message-list"><div class="message-loading">Loading messages…</div></div><div class="typing-indicator" id="typing-indicator" hidden></div></div>
    <div class="upload-progress" id="upload-progress" hidden><span id="upload-label">Uploading…</span><div class="upload-track"><div id="upload-fill"></div></div></div>
-   <div class="composer-wrap"><div class="emoji-tray" id="emoji-tray" hidden>${['😀','😂','😍','🥰','👍','❤️','🎉','🙌','😊','🔥','🤝','✨','👋','😎','🙏','🎨','💯','🚀','🥳','💙'].map(emoji=>`<button type="button" class="emoji-choice" data-action="insert-emoji" data-emoji="${emoji}" aria-label="${emoji}">${emoji}</button>`).join('')}</div><div class="sticker-tray" id="sticker-tray" hidden><div class="sticker-tray-title">CRODYTO STICKERS · EXPRESS YOURSELF</div><div class="sticker-grid">${ORIGINAL_STICKERS.map(emoji=>`<button type="button" class="sticker-choice" data-action="send-sticker" data-emoji="${emoji}" aria-label="Send sticker ${emoji}">${emoji}</button>`).join('')}</div></div>
-    <form id="message-form" data-form="send-message" class="composer"><button type="button" class="compose-tool" data-action="attach" title="Share photo, video or audio" aria-label="Attach media">${ico('attach',22)}</button><input id="media-file" type="file" accept="image/*,video/*,audio/*" hidden>
-    <textarea id="message-input" rows="1" maxlength="4000" placeholder="Type a message…" aria-label="Type a message"></textarea><button type="button" class="compose-tool sticker-trigger" data-action="stickers" title="Send sticker" aria-label="Choose a sticker">🎨</button><button type="button" class="compose-tool emoji-trigger" data-action="emoji" title="Insert emoji" aria-label="Insert emoji">${ico('smile',22)}</button><button type="button" class="compose-tool" data-action="record" title="Record voice message" aria-label="Record voice message">${ico('mic',22)}</button><button type="submit" class="send-button" aria-label="Send message">${ico('send',21)}</button></form>
-    <small class="composer-hint">Press Enter to send · Shift + Enter for new line · Free-plan media under 245 KB (photos auto-compressed)</small></div>`;
+   <div class="composer-wrap"><div class="pending-media" id="pending-media" hidden aria-live="polite"><div class="pending-media-visual"><img id="pending-media-image" alt="Selected photo preview" hidden><video id="pending-media-video" muted playsinline preload="metadata" hidden></video><span id="pending-media-icon" hidden>${ico('attach',25)}</span></div><div class="pending-media-copy"><strong id="pending-media-name"></strong><small id="pending-media-summary">Not sent yet · Tap Send to share</small></div><button type="button" class="pending-media-remove" data-action="cancel-pending-media" aria-label="Remove selected attachment" title="Remove attachment">${ico('close',20)}</button></div><div class="emoji-tray" id="emoji-tray" hidden>${['😀','😂','😍','🥰','👍','❤️','🎉','🙌','😊','🔥','🤝','✨','👋','😎','🙏','🎨','💯','🚀','🥳','💙'].map(emoji=>`<button type="button" class="emoji-choice" data-action="insert-emoji" data-emoji="${emoji}" aria-label="${emoji}">${emoji}</button>`).join('')}</div><div class="sticker-tray" id="sticker-tray" hidden><div class="sticker-tray-title">CRODYTO STICKERS · EXPRESS YOURSELF</div><div class="sticker-grid">${ORIGINAL_STICKERS.map(emoji=>`<button type="button" class="sticker-choice" data-action="send-sticker" data-emoji="${emoji}" aria-label="Send sticker ${emoji}">${emoji}</button>`).join('')}</div></div>
+    <form id="message-form" data-form="send-message" class="composer"><div class="composer-tools"><button type="button" class="compose-tool" data-action="attach" title="Attach photo, video or audio" aria-label="Attach photo, video or audio">${ico('attach',22)}</button><input id="media-file" type="file" accept="image/*,video/*,audio/*" hidden><button type="button" class="compose-tool sticker-trigger" data-action="stickers" title="Send sticker" aria-label="Choose a sticker">🎨</button><button type="button" class="compose-tool emoji-trigger" data-action="emoji" title="Insert emoji" aria-label="Insert emoji">${ico('smile',22)}</button><button type="button" class="compose-tool" data-action="record" title="Record voice message" aria-label="Record voice message">${ico('mic',22)}</button></div>
+    <textarea id="message-input" rows="1" maxlength="4000" placeholder="Type a message…" aria-label="Type a message"></textarea><button type="submit" class="send-button" aria-label="Send message">${ico('send',21)}</button></form>
+    <small class="composer-hint">Choose media to preview first · Tap Send to share · Photos auto-compressed to 245 KB</small></div>`;
   fillAvatars(main);drawMessages();drawMainHeader();
  }
  function chatTitle(c){if(!c)return 'Chat';return c.kind==='memo'?'Keep Memo':c.kind==='group'?c.title:(S.profiles[c.peerUid]?.name||c.title||'Friend')}
@@ -356,7 +357,7 @@ export function createUI(root,api,{demo=false}={}){
    const isMe=m.sender===S.me.uid,day=dateLabel(m.at),separator=day!==prevDay?`<div class="date-divider"><span>${e(day)}</span></div>`:'';prevDay=day;
    const sender=S.profiles[m.sender]?.name||'Member',reactions=Object.entries(m.reactions||{}).map(([key,users])=>{const count=Object.values(users||{}).filter(Boolean).length;const emoji=decodeURIComponent(key);return count?`<button class="reaction ${users[S.me.uid]?'mine-reaction':''}" type="button" data-action="react" data-id="${e(m.id)}" data-emoji="${e(emoji)}">${e(emoji)} ${count}</button>`:''}).join('');
    const read=isMe&&Object.entries(S.receipts).some(([uid,at])=>uid!==S.me.uid&&Number(at)>=Number(m.at));
-   return `${separator}<div class="message-row ${isMe?'outgoing':'incoming'}">${!isMe?avatar(sender,{path:S.profiles[m.sender]?.avatarPath}):''}<div class="message-cluster">${!isMe&&S.inbox[S.selected]?.kind==='group'?`<span class="message-sender">${e(sender)}</span>`:''}<div class="message-bubble ${m.type==='deleted'?'deleted':''}">${m.type==='deleted'?`<span class="deleted-text">${ico('info',15)} Message deleted</span>`:m.type==='sticker'?`<span class="sticker-message" role="img" aria-label="Sticker">${e(m.text||'💚')}</span>`:m.type==='text'?`<span class="message-text">${e(m.text||'').replace(/\n/g,'<br>')}</span>`:renderAttachment(m)}<div class="message-meta"><span>${formatTime(m.at)}${m.editedAt?' · edited':''}</span>${isMe?`<span class="read-ticks" aria-label="${read?'Read':'Sent'}">${ico(read?'checks':'check',15)}</span>`:''}</div></div>${m.type!=='deleted'?`<button class="message-more" type="button" data-action="message-actions" data-id="${e(m.id)}" aria-label="Message options">${ico('dots',17)}</button>`:''}<div class="reactions">${reactions}</div></div></div>`;
+   return `${separator}<div class="message-row ${isMe?'outgoing':'incoming'}">${!isMe?avatar(sender,{path:S.profiles[m.sender]?.avatarPath}):''}<div class="message-cluster">${!isMe&&S.inbox[S.selected]?.kind==='group'?`<span class="message-sender">${e(sender)}</span>`:''}<div class="message-bubble ${m.type==='deleted'?'deleted':''}">${m.type==='deleted'?`<span class="deleted-text">${ico('info',15)} Message deleted</span>`:m.type==='sticker'?`<span class="sticker-message" role="img" aria-label="Sticker">${e(m.text||'💚')}</span>`:m.type==='text'?`<span class="message-text">${e(m.text||'').replace(/\n/g,'<br>')}</span>`:renderAttachment(m)}${['image','video','audio'].includes(m.type)&&m.text?`<span class="media-caption">${e(m.text)}</span>`:''}<div class="message-meta"><span>${formatTime(m.at)}${m.editedAt?' · edited':''}</span>${isMe?`<span class="read-ticks" aria-label="${read?'Read':'Sent'}">${ico(read?'checks':'check',15)}</span>`:''}</div></div>${m.type!=='deleted'?`<button class="message-more" type="button" data-action="message-actions" data-id="${e(m.id)}" aria-label="Message options">${ico('dots',17)}</button>`:''}<div class="reactions">${reactions}</div></div></div>`;
   }).join('');if(shouldScroll||S.messages.length<=5)requestAnimationFrame(()=>{if(scroll&&scroll.isConnected)scroll.scrollTop=scroll.scrollHeight});
   resolveMedia(box);fillAvatars(box);
  }
@@ -368,6 +369,7 @@ export function createUI(root,api,{demo=false}={}){
   // Selecting the current conversation again should not flash a loading state or re-subscribe.
   if(!changedChat){root.querySelector('.app-shell')?.classList.add('mobile-chat');return;}
   const previousChat=S.selected;
+  clearPendingMedia();
   if(previousChat){clearTimeout(typingTimeout);api.setTyping(previousChat,false).catch(()=>{});}
   unlisten(chatSubs);S.selected=chatId;S.messages=[];S.members={};S.chatMeta={};S.receipts={};S.typing={};S.presence=null;
   S.tab='chats';root.querySelectorAll('.rail-item').forEach(n=>n.classList.toggle('active',n.dataset.tab==='chats'));
@@ -607,12 +609,80 @@ export function createUI(root,api,{demo=false}={}){
   await FileSharer.save({filename:safe,contentType:mime,base64Data:data,android:{saveDirectory:directory,relativePath:'Crodyto Chats'}});
   toast('File saved to device');
  }
- async function uploadFile(file){if(!S.selected||S.uploading)return;
-  const type=file?.type?.split('/')[0];if(!isAllowedMedia(file)){toast('Choose a supported image, video or audio file. Free plan file size is limited.','error');return;}
-  const id=S.selected;S.uploading=true;const prog=$('upload-progress');if(prog)prog.hidden=false;
-  const fill=$('upload-fill');const label=$('upload-label');
-  try{const data=await api.uploadMedia(id,file,n=>{if(fill)fill.style.width=n+'%';if(label)label.textContent=`Uploading ${e(file.name)} · ${n}%`});await api.sendMessage(id,data);toast(`${type[0].toUpperCase()+type.slice(1)} sent`);}
-  catch(err){showError(err)}finally{S.uploading=false;if(prog)prog.hidden=true;if(fill)fill.style.width='0';if($('media-file'))$('media-file').value='';}
+ function clearPendingMedia(){
+  const old=S.pendingMedia;S.pendingMedia=null;
+  if(old?.url)URL.revokeObjectURL(old.url);
+  const host=$('pending-media');if(host)host.hidden=true;
+  for(const id of ['pending-media-image','pending-media-video']){
+   const node=$(id);if(node){node.hidden=true;node.removeAttribute('src');if(node.tagName==='VIDEO')node.load();}
+  }
+  const icon=$('pending-media-icon');if(icon)icon.hidden=true;
+  const chooser=$('media-file');if(chooser)chooser.value='';
+  const input=$('message-input');if(input)input.placeholder='Type a message…';
+  const send=$('message-form')?.querySelector('.send-button');
+  if(send)send.setAttribute('aria-label','Send message');
+ }
+ function selectPendingMedia(file){
+  if(!S.selected||S.uploading)return;
+  if(!isAllowedMedia(file)){toast('Choose an image, video or audio file up to 25 MB.','error');return;}
+  const type=file.type.split('/')[0],limit=api.mediaLimitBytes||245*1024;
+  // Tiny RTDB videos, audio and GIFs only; larger photos are compressed upon Send.
+  if(file.size>limit&&(type!=='image'||file.type==='image/gif')){
+   toast('This file exceeds the free media limit (245 KB). Choose a smaller file.','error');return;
+  }
+  clearPendingMedia();
+  const url=(type==='image'||type==='video')?URL.createObjectURL(file):null;
+  S.pendingMedia={file,type,url,chatId:S.selected};
+  const host=$('pending-media');if(host)host.hidden=false;
+  const visual=$(type==='image'?'pending-media-image':type==='video'?'pending-media-video':'pending-media-icon');
+  if(visual){visual.hidden=false;if(url)visual.src=url;}
+  const name=$('pending-media-name');if(name)name.textContent=file.name;
+  const status=$('pending-media-summary');
+  if(status)status.textContent=`${formatBytes(file.size)} · Not sent yet · Tap Send to share`;
+  const input=$('message-input');if(input)input.placeholder='Add a caption (optional)…';
+  const send=$('message-form')?.querySelector('.send-button');
+  if(send)send.setAttribute('aria-label','Send selected attachment');
+ }
+ async function uploadFile(file,{chatId=S.selected,caption='',draft=null}={}){
+  if(!chatId||S.uploading)return false;
+  const type=file?.type?.split('/')[0];
+  if(!isAllowedMedia(file)){toast('Choose a supported image, video or audio file.','error');return false;}
+  S.uploading=true;
+  const prog=$('upload-progress');if(prog&&S.selected===chatId)prog.hidden=false;
+  const fill=$('upload-fill'),label=$('upload-label');
+  const send=$('message-form')?.querySelector('.send-button');
+  const attach=$('message-form')?.querySelector('[data-action="attach"]');
+  const remove=$('pending-media')?.querySelector('[data-action="cancel-pending-media"]');
+  for(const button of [send,attach,remove])if(button)button.disabled=true;
+  try{
+   const data=await api.uploadMedia(chatId,file,n=>{
+    if(S.selected!==chatId)return;
+    if(fill)fill.style.width=n+'%';
+    if(label)label.textContent=`Uploading ${file.name} · ${n}%`;
+   });
+   await api.sendMessage(chatId,{...data,text:caption});
+   if(draft&&S.pendingMedia===draft)clearPendingMedia();
+   toast(`${type[0].toUpperCase()+type.slice(1)} sent`);
+   return true;
+  }catch(err){showError(err);return false;}
+  finally{
+   S.uploading=false;
+   if(prog)prog.hidden=true;
+   if(fill)fill.style.width='0';
+   for(const button of [send,attach,remove])if(button?.isConnected)button.disabled=false;
+  }
+ }
+ async function sendComposer(form){
+  if(S.uploading)return;
+  const draft=S.pendingMedia;
+  if(!draft)return sendText(form);
+  if(draft.chatId!==S.selected){toast('That attachment belongs to another conversation. Select it again.','error');return;}
+  const input=form.querySelector('#message-input'),caption=input?.value.trim()||'';
+  const sent=await uploadFile(draft.file,{chatId:draft.chatId,caption,draft});
+  if(sent&&input&&S.selected===draft.chatId&&input.value.trim()===caption){
+   input.value='';input.style.height='auto';
+   await api.setTyping(draft.chatId,false).catch(()=>{});
+  }
  }
  async function toggleRecorder(){
   if(recorder?.state==='recording'){recorder.stop();return;}
@@ -669,7 +739,7 @@ export function createUI(root,api,{demo=false}={}){
     const {owner,statusId}=S.modal;await api.commentStatus(owner,statusId,values.get('text'));
     await refreshStatusSocial(owner,statusId);showModal('status-comments',{owner,statusId});toast('Comment posted');
    }
-   if(type==='send-message')await sendText(form);
+   if(type==='send-message')await sendComposer(form);
    if(type==='find-user'){
      const handle=normalizeUsername(values.get('username'));
      S.found=null;S.foundStatus='none';
@@ -843,6 +913,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='remove-friend')return action(el,async()=>{if(!confirm('Remove this friend? Your conversation will disappear from both chat lists.'))return;await api.removeFriend(uid);showModal(null);S.selected=null;drawMain();toast('Friend removed')});
   if(kind==='block-user')return action(el,async()=>{if(!confirm('Block this user? Your direct chat will be removed.'))return;await api.blockUser(uid,true);showModal(null);S.selected=null;drawMain();toast('User blocked')});
   if(kind==='report-user')return showModal('report',{uid});
+  if(kind==='cancel-pending-media'){if(!S.uploading)clearPendingMedia();return;}
   if(kind==='attach')return $('media-file')?.click();
   if(kind==='emoji'){$('sticker-tray').hidden=true;$('emoji-tray').hidden=!$('emoji-tray').hidden;return}
   if(kind==='stickers'){$('emoji-tray').hidden=true;$('sticker-tray').hidden=!$('sticker-tray').hidden;return}
@@ -874,12 +945,12 @@ export function createUI(root,api,{demo=false}={}){
   if(event.target.id==='message-input'&&S.selected){event.target.style.height='auto';event.target.style.height=Math.min(event.target.scrollHeight,148)+'px';clearTimeout(typingTimeout);api.setTyping(S.selected,true).catch(()=>{});typingTimeout=setTimeout(()=>api.setTyping(S.selected,false).catch(()=>{}),2200)}
  });
  root.addEventListener('keydown',event=>{
-  if(event.target.id==='message-input'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form')?.requestSubmit();}
+  if(event.target.id==='message-input'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&!S.pendingMedia&&!window.matchMedia('(pointer:coarse)').matches){event.preventDefault();$('message-form')?.requestSubmit();}
   if(event.key==='Escape'&&extras.isOpen()){extras.close();return}
   if(event.key==='Escape'&&S.modal)closeOverlay();
  });
  root.addEventListener('change',event=>{
-  if(event.target.id==='media-file'){const file=event.target.files?.[0];if(file)uploadFile(file).catch(showError)}
+  if(event.target.id==='media-file'){const file=event.target.files?.[0];if(file)selectPendingMedia(file)}
   if(event.target.id==='avatar-file'){const file=event.target.files?.[0];if(!file)return;if(!/^image\/(jpeg|png|webp|gif)$/.test(file.type)||file.size>5*1048576){toast('Select an image under 5 MB.','error');return}S.pendingAvatar=file;toast(`Selected ${file.name}. Save profile to upload.`)}
  });
  window.addEventListener('visibilitychange',()=>{

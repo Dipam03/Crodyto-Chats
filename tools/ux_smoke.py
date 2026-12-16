@@ -25,6 +25,11 @@ with sync_playwright() as p:
    page.locator('[data-action="open-chat"]:visible').first.click()
    expect(page.locator('#message-input')).to_be_visible(timeout=8000)
    page.locator('#media-file').set_input_files(str(IMG))
+   expect(page.locator('#pending-media')).to_be_visible()
+   expect(page.locator('.image-attachment')).to_have_count(0)
+   dims=page.evaluate('() => ({page:document.documentElement.scrollWidth,viewport:innerWidth})')
+   assert dims['page']<=dims['viewport']+1,f'Horizontal attachment preview overflow at {width}: {dims}'
+   page.locator('form[data-form="send-message"]').evaluate('(node)=>node.requestSubmit()')
    expect(page.locator('.image-attachment .media-preview-btn')).to_be_visible(timeout=10000)
    page.locator('.image-attachment .media-preview-btn').first.click()
    expect(page.locator('.image-viewer-dialog')).to_be_visible(timeout=4000)

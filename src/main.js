@@ -3,7 +3,17 @@ import './redesign.css';
 import './status-social.css';
 import './line-inspired.css';
 import './chat-extras.css';
+import './mobile-composer.css';
 import {createUI} from './ui.js';
+// Keep the chat composer visible above the mobile virtual keyboard.
+function syncMobileViewport(){
+ if(window.innerWidth>560)return;
+ const height=Math.round(window.visualViewport?.height||window.innerHeight);
+ if(height>180)document.documentElement.style.setProperty('--crodyto-viewport-height',height+'px');
+}
+window.visualViewport?.addEventListener('resize',syncMobileViewport);
+window.addEventListener('resize',syncMobileViewport);
+syncMobileViewport();
 const demo = new URLSearchParams(location.search).has('demo');
 const mount=document.getElementById('app');
 try {

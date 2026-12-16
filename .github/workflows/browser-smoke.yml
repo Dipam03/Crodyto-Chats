@@ -54,3 +54,6 @@ jobs:
 
       - name: Verify Firebase connection diagnostics panel
         run: python tools/firebase_health_smoke.py
+
+      - name: Verify mobile media preview, cancel and explicit Send
+        run: python tools/media_draft_smoke.py
