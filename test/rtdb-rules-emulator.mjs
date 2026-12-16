@@ -111,6 +111,42 @@ try{
  await assertSucceeds(charlie.ref('calls/direct2/call1').update({status:'ended',endReason:'ended',endedAt:Date.now()}));
  await assertSucceeds(charlie.ref('userCalls/alice/call1').remove());
 
+
+ // New chat productivity features: notes, polls, albums with per-member authorization.
+ const note={title:'Release checklist',body:'Test login and messages',author:'alice',createdAt:Date.now()};
+ await assertSucceeds(alice.ref('chatNotes/direct1/note1').set(note));
+ await assertSucceeds(bob.ref('chatNotes/direct1').once('value'));
+ await assertFails(eve.ref('chatNotes/direct1').once('value'));
+ await assertFails(bob.ref('chatNotes/direct1/note1').remove());
+ await assertSucceeds(alice.ref('chatNotes/direct1/note1').remove());
+ const poll={question:'Where should we meet?',options:{o0:'Park',o1:'Cafe'},createdBy:'alice',createdAt:Date.now()};
+ await assertSucceeds(alice.ref('chatPolls/direct1/p1').set(poll));
+ await assertSucceeds(bob.ref('chatPolls/direct1/p1/votes/bob').set('o0'));
+ await assertSucceeds(bob.ref('chatPolls/direct1/p1/votes/bob').set('o1'));
+ await assertFails(bob.ref('chatPolls/direct1/p1/votes/alice').set('o1'));
+ await assertFails(eve.ref('chatPolls/direct1/p1').once('value'));
+ await assertFails(bob.ref('chatPolls/direct1/p1/votes/bob').set('fake'));
+ await assertFails(bob.ref('chatPolls/direct1/p2').set({...poll,createdBy:'alice'}));
+ const album={name:'Holiday photos',createdBy:'alice',createdAt:Date.now()};
+ await assertSucceeds(alice.ref('chatAlbums/direct1/a1').set(album));
+ await assertFails(eve.ref('chatAlbums/direct1').once('value'));
+ await assertSucceeds(alice.ref('messages/direct1/img1').set({sender:'alice',type:'image',path:'photo1',mime:'image/png',at:Date.now()}));
+ await assertSucceeds(bob.ref('chatAlbums/direct1/a1/items/img1').set({path:'photo1',messageId:'img1',addedBy:'bob',at:Date.now()}));
+ await assertFails(eve.ref('chatAlbums/direct1/a1/items/img1').remove());
+ await assertFails(bob.ref('chatAlbums/direct1/a1/items/forged').set({path:'other',messageId:'forged',addedBy:'bob',at:Date.now()}));
+ // Public directory is authenticated; strangers must join before seeing messages.
+ const now3=Date.now(),communityId='community_test';
+ await assertSucceeds(alice.ref('chats/'+communityId).set({kind:'community',title:'Design Circle',description:'Web and design',createdBy:'alice',createdAt:now3,updatedAt:now3}));
+ await assertSucceeds(alice.ref('communityDirectory/'+communityId).set({chatId:communityId,title:'Design Circle',description:'Web and design',createdBy:'alice',createdAt:now3,active:true}));
+ await assertSucceeds(charlie.ref('communityDirectory').once('value'));
+ await assertFails(anon.ref('communityDirectory').once('value'));
+ await assertFails(charlie.ref('messages/'+communityId).once('value'));
+ await assertFails(charlie.ref('members/'+communityId+'/alice').set(true));
+ await assertSucceeds(charlie.ref('members/'+communityId+'/charlie').set(true));
+ await assertSucceeds(charlie.ref('userChats/charlie/'+communityId).set({chatId:communityId,kind:'community',title:'Design Circle',updatedAt:Date.now()}));
+ await assertSucceeds(charlie.ref('messages/'+communityId+'/hello').set({sender:'charlie',type:'text',text:'Hi designers',at:Date.now()}));
+ await assertFails(anon.ref('communityDirectory/evil').set({chatId:'evil',createdBy:'eve'}));
+
  assert(true);
  console.log('PASS Realtime Database emulator: chats, receipts, privacy, blocked user, no impersonation');
 }finally{await env.cleanup()}
