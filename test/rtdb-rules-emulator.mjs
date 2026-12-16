@@ -323,7 +323,7 @@ try{
    'profiles/lena':{uid:'lena',name:'Lena',username:'lena'},
    'profiles/omar':{uid:'omar',name:'Omar',username:'omar'},
    ['chats/'+occupied]:{kind:'direct',createdBy:'omar',createdAt:recoveryAt,updatedAt:recoveryAt},
-   'members/'+occupied+'/omar':true,
+   ['members/'+occupied+'/omar']:true,
    'requests/lena/omar':{uid:'omar',name:'Omar',username:'omar',at:recoveryAt}
   });
  });
