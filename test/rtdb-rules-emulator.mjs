@@ -66,6 +66,56 @@ try{
  await assertSucceeds(bob.ref('stories/alice/private1').once('value'));
  await assertFails(bob.ref('profiles/alice').update({name:'Hacked'}));
  await assertFails(anon.ref('usernames/newhandle').set('eve'));
+ // Status reactions are private to the owner and the individual liker.
+ await assertSucceeds(alice.ref('statusLikes/alice').once('value'));
+ await assertSucceeds(alice.ref('statusComments/alice').once('value'));
+ await assertSucceeds(bob.ref('statusLikes/alice/private1/bob').once('value'));
+ await assertFails(bob.ref('statusLikes/alice/private1').once('value'));
+ await assertFails(bob.ref('statusComments/alice/private1').once('value'));
+ await assertSucceeds(bob.ref('statusComments/alice/private1/c1').once('value'));
+ await assertFails(eve.ref('statusComments/alice/private1/c1').once('value'));
+ await assertFails(eve.ref('statusLikes/alice').once('value'));
+
+ // Atomic status reply: it appears as a private chat message AND in the
+ // owner's comment activity, with the same event ID and valid status link.
+ const replyTime=Date.now();
+ const replyText='Lovely status, Alice';
+ const reply={owner:'alice',statusId:'private1',preview:'Hello Bob'};
+ await assertSucceeds(bob.ref().update({
+  'statusComments/alice/private1/reply1':{author:'bob',text:replyText,at:replyTime,chatId:'direct1',messageId:'reply1'},
+  'messages/direct1/reply1':{sender:'bob',type:'text',text:replyText,at:replyTime,statusReply:reply},
+  'chats/direct1/updatedAt':replyTime,
+  'userChats/alice/direct1/updatedAt':replyTime,
+  'userChats/alice/direct1/lastSender':'bob',
+  'userChats/alice/direct1/lastText':'↪ Status reply: '+replyText,
+  'userChats/bob/direct1/updatedAt':replyTime,
+  'userChats/bob/direct1/lastSender':'bob',
+  'userChats/bob/direct1/lastText':'↪ Status reply: '+replyText
+ }));
+ const delivered=await assertSucceeds(alice.ref('messages/direct1/reply1').once('value'));
+ assert.equal(delivered.val().statusReply.statusId,'private1');
+ const activity=await assertSucceeds(alice.ref('statusComments/alice/private1/reply1').once('value'));
+ assert.equal(activity.val().messageId,'reply1');
+ await assertFails(eve.ref('messages/direct1/reply1').once('value'));
+ await assertFails(bob.ref('messages/direct1/fakeReply').set({
+  sender:'bob',type:'text',text:'Forged',at:Date.now(),
+  statusReply:{owner:'alice',statusId:'nonexistent',preview:'Fake'}
+ }));
+
+ // A new account with no friends and unset privacy can post a private status.
+ const emptyPrivacy=await assertSucceeds(eve.ref('statusPrivacy/eve').once('value'));
+ assert.equal(emptyPrivacy.exists(),false);
+ await assertSucceeds(eve.ref('crodytoMedia/eve-photo').set({
+  owner:'eve',purpose:'status',mime:'image/png',size:3,at:Date.now(),
+  allowedTo:{eve:true},data:'AAAA'
+ }));
+ const privatePhoto={owner:'eve',type:'image',path:'eve-photo',mime:'image/png',
+  text:'My private status',visibleTo:{eve:true},audience:'friends',
+  allowReshare:false,at:Date.now(),expiresAt:Date.now()+86400000};
+ await assertSucceeds(eve.ref('stories/eve/private-photo').set(privatePhoto));
+ await assertSucceeds(eve.ref('stories/eve/private-photo').once('value'));
+ await assertFails(bob.ref('stories/eve/private-photo').once('value'));
+ await assertFails(bob.ref('crodytoMedia/eve-photo').once('value'));
  await assertFails(alice.ref('otp/secret').once('value'));
 
  // End-to-end rules for signup, friend acceptance, membership, calls, media and groups.
