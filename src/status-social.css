@@ -109,3 +109,33 @@
 @media(min-width:561px){
  .preview-banner{right:82px}
 }
+
+/* Private status reactions and status-referenced direct messages. */
+.status-activity-list{display:grid;gap:12px;max-height:min(62dvh,530px);overflow-y:auto;overscroll-behavior:contain;padding:4px 2px 14px}
+.status-activity-item{display:grid;gap:9px;min-width:0;padding:14px;border:1px solid var(--border);border-radius:15px;background:var(--canvas)}
+.status-activity-item>strong{font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.status-activity-item>small{font-size:11px;color:var(--muted)}
+.status-activity-entry{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;line-height:1.55;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.status-activity-entry>.icon{color:var(--brand);flex-shrink:0}
+.status-activity-entry>.btn{margin-left:auto;font-size:11px;padding:7px 10px;min-height:36px}
+.status-comment .btn{margin-top:8px;padding-inline:11px;min-height:38px}
+.status-reply-quote{display:flex;align-items:flex-start;gap:7px;padding:8px 10px;margin:0 0 9px;border-left:3px solid var(--brand);background:var(--brand-soft);border-radius:6px 9px 9px 6px;min-width:0;max-width:100%}
+.status-reply-quote>.icon{flex:none;color:var(--brand);margin-top:2px}
+.status-reply-quote>span{display:grid;gap:3px;min-width:0}
+.status-reply-quote b{font-size:11px;color:var(--brand)}
+.status-reply-quote small{font-size:11px;color:var(--ink);opacity:.82;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:560px){
+ .status-activity-list{max-height:54dvh}
+ .status-activity-item{padding:11px;gap:8px}
+ .status-activity-entry>.btn{width:100%;min-height:44px}
+ .status-reply-quote small{max-width:185px}
+ .status-social .btn{white-space:normal}
+}
+
+/* Sidebar access to private Status activity on phones and wide desktop. */
+.status-activity-shortcut{display:flex;align-items:center;gap:10px;width:calc(100% - 24px);margin:0 12px 11px;padding:11px 12px;min-height:54px;border:1px solid var(--border);border-radius:13px;background:var(--brand-soft);color:var(--brand);text-align:left;cursor:pointer}
+.status-activity-shortcut>span{display:grid;flex:1;gap:4px;min-width:0}
+.status-activity-shortcut b{font-size:13px;color:var(--ink)}
+.status-activity-shortcut small{font-size:11px;color:var(--muted)}
+.status-activity-shortcut>.icon{flex:none}
+.status-activity-shortcut:hover,.status-activity-shortcut:focus-visible{border-color:var(--brand);outline-offset:3px}

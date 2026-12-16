@@ -60,7 +60,7 @@ const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'https:/
 const ORIGINAL_STICKERS=['🐻','🐱','🐼','🐸','🐶','🦊','🐧','🐰','🥳','😎','😍','😂','🥹','😭','😴','🤩','🫶','💚','💙','✨','🎉','💯','🔥','🚀'];
 
 export function createUI(root,api,{demo=false}={}){
- const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,foundStatus:'none',otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,pendingMedia:null,uploading:false,uploadProgress:0,incoming:null,callState:null,statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
+ const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,foundStatus:'none',otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,pendingMedia:null,uploading:false,uploadProgress:0,incoming:null,callState:null,statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},statusActivity:{likes:{},comments:{}},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
  let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null,busyInviteIds=new Set(),handledInviteIds=new Set();
  document.documentElement.dataset.theme=S.theme;
   document.documentElement.dataset.accent=S.accent;
@@ -91,7 +91,7 @@ export function createUI(root,api,{demo=false}={}){
   }
  });
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){clearPendingMedia();extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.found=null;S.foundStatus='none';S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
+ function cleanup(){clearPendingMedia();extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusActivity={likes:{},comments:{}};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.found=null;S.foundStatus='none';S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -187,6 +187,16 @@ export function createUI(root,api,{demo=false}={}){
    }));
   }
   statusSubs.push(api.watchStatusViews((data,err)=>{if(!err){S.statusViews=data||{};if(S.tab==='status')drawSidebar();}}));
+  if(api.watchStatusActivity)statusSubs.push(api.watchStatusActivity(activity=>{
+   S.statusActivity=activity||{likes:{},comments:{}};
+   for(const item of liveStatusItems(S.me.uid)){
+    const id=item.id,likes=Object.values(S.statusActivity.likes?.[id]||{});
+    const comments=Object.entries(S.statusActivity.comments?.[id]||{}).map(([key,v])=>({id:key,...v})).sort((a,b)=>a.at-b.at);
+    S.statusEngagement[S.me.uid+':'+id]={likes,comments};
+    updateStatusCount(S.me.uid,id);
+   }
+   if(S.modal?.kind==='status-activity')showModal('status-activity');
+  }));
  }
  function liveStatusItems(owner){
   return Object.entries(S.statusByUser[owner]||{}).filter(([,x])=>x&&x.expiresAt>Date.now()).map(([id,x])=>({id,...x})).sort((a,b)=>a.at-b.at);
@@ -198,7 +208,7 @@ export function createUI(root,api,{demo=false}={}){
  function drawStatusMain(){
   const main=$('conversation');if(!main)return;
   const count=statusRows().filter(x=>x.items.length).length;
-  main.innerHTML=`<div class="status-welcome"><span class="status-welcome-icon">${ico('status',38)}</span><span class="welcome-label">CRODYTO STATUS</span><h2>Share the little moments.</h2><p>Post a photo, video or thought. Your friends can see it for 24 hours.</p><div class="status-welcome-actions">${button(`${ico('plus',18)} Add my status`,'create-status','primary')}${button(`${ico('status',18)} View my status`,'view-status','soft',`data-uid="${e(S.me.uid)}"`)}</div><small>${count} people have active status updates. Only accepted friends can see yours.</small></div>`;
+  main.innerHTML=`<div class="status-welcome"><span class="status-welcome-icon">${ico('status',38)}</span><span class="welcome-label">CRODYTO STATUS</span><h2>Share the little moments.</h2><p>Post a photo, video or thought. Your friends can see it for 24 hours.</p><div class="status-welcome-actions">${button(`${ico('plus',18)} Add my status`,'create-status','primary')}${button(`${ico('status',18)} View my status`,'view-status','soft',`data-uid="${e(S.me.uid)}"`)}${button(`${ico('heart',18)} Status activity`,'status-activity','soft')}</div><small>${count} people have active status updates. Only accepted friends can see yours.</small></div>`;
  }
  function mountShell(){
   shell=true;
@@ -275,7 +285,7 @@ export function createUI(root,api,{demo=false}={}){
     <button type="button" data-action="share-invite">${ico('share',21)}<span><b>My QR friend code</b><small>Invite people by QR</small></span>${ico('arrow',16)}</button>
    </div>`;
   }else if(S.tab==='status'){
-   const rows=statusRows();panel.innerHTML=`<div class="status-intro"><b>Updates</b><small>Updates disappear after 24 hours</small>${button(`${ico('plus',17)} Add status`,'create-status','primary')}</div><div class="status-list">${rows.map(({uid,items,profile})=>{const mine=uid===S.me.uid,latest=items.at(-1);return `<button class="status-row" data-action="view-status" data-uid="${e(uid)}"><span class="status-ring ${items.length?'is-active':''}">${avatar(profile.name||'Friend',{path:profile.avatarPath})}</span><span class="status-row-copy"><b>${e(mine?'My status':profile.name||'Friend')}</b><small>${items.length?`${items.length} update${items.length===1?'':'s'} · ${timeAgo(latest?.at)}`:mine?'Tap to post an update':'No updates'}</small></span>${mine?ico('plus',19):''}</button>`}).join('')}</div>`;
+   const rows=statusRows();panel.innerHTML=`<div class="status-intro"><b>Updates</b><small>Updates disappear after 24 hours</small>${button(`${ico('plus',17)} Add status`,'create-status','primary')}</div><button class="status-activity-shortcut" type="button" data-action="status-activity">${ico('heart',18)} <span><b>My Status activity</b><small>See who liked or replied</small></span>${ico('arrow',17)}</button><div class="status-list">${rows.map(({uid,items,profile})=>{const mine=uid===S.me.uid,latest=items.at(-1);return `<button class="status-row" data-action="view-status" data-uid="${e(uid)}"><span class="status-ring ${items.length?'is-active':''}">${avatar(profile.name||'Friend',{path:profile.avatarPath})}</span><span class="status-row-copy"><b>${e(mine?'My status':profile.name||'Friend')}</b><small>${items.length?`${items.length} update${items.length===1?'':'s'} · ${timeAgo(latest?.at)}`:mine?'Tap to post an update':'No updates'}</small></span>${mine?ico('plus',19):''}</button>`}).join('')}</div>`;
   }else if(S.tab==='chats'){
    const rows=inboxRows();panel.innerHTML=rows.length?`<div class="list-heading">${S.filter==='all'?'RECENT CHATS':e(S.filter.toUpperCase())}<span>${rows.length}</span></div><div class="chat-list">${rows.map(chatRow).join('')}</div>`:`<div class="side-empty"><div class="side-empty-icon">${ico('chat',26)}</div><b>No conversations found</b><p>Connect with a friend to start chatting.</p>${button('Find friends','find-friend','soft')}</div>`;
   }else if(S.tab==='friends'){
@@ -359,7 +369,7 @@ export function createUI(root,api,{demo=false}={}){
    const isMe=m.sender===S.me.uid,day=dateLabel(m.at),separator=day!==prevDay?`<div class="date-divider"><span>${e(day)}</span></div>`:'';prevDay=day;
    const sender=S.profiles[m.sender]?.name||'Member',reactions=Object.entries(m.reactions||{}).map(([key,users])=>{const count=Object.values(users||{}).filter(Boolean).length;const emoji=decodeURIComponent(key);return count?`<button class="reaction ${users[S.me.uid]?'mine-reaction':''}" type="button" data-action="react" data-id="${e(m.id)}" data-emoji="${e(emoji)}">${e(emoji)} ${count}</button>`:''}).join('');
    const read=isMe&&Object.entries(S.receipts).some(([uid,at])=>uid!==S.me.uid&&Number(at)>=Number(m.at));
-   return `${separator}<div class="message-row ${isMe?'outgoing':'incoming'}">${!isMe?avatar(sender,{path:S.profiles[m.sender]?.avatarPath}):''}<div class="message-cluster">${!isMe&&S.inbox[S.selected]?.kind==='group'?`<span class="message-sender">${e(sender)}</span>`:''}<div class="message-bubble ${m.type==='deleted'?'deleted':''}">${m.type==='deleted'?`<span class="deleted-text">${ico('info',15)} Message deleted</span>`:m.type==='sticker'?`<span class="sticker-message" role="img" aria-label="Sticker">${e(m.text||'💚')}</span>`:m.type==='text'?`<span class="message-text">${e(m.text||'').replace(/\n/g,'<br>')}</span>`:renderAttachment(m)}${['image','video','audio'].includes(m.type)&&m.text?`<span class="media-caption">${e(m.text)}</span>`:''}<div class="message-meta"><span>${formatTime(m.at)}${m.editedAt?' · edited':''}</span>${isMe?`<span class="read-ticks" aria-label="${read?'Read':'Sent'}">${ico(read?'checks':'check',15)}</span>`:''}</div></div>${m.type!=='deleted'?`<button class="message-more" type="button" data-action="message-actions" data-id="${e(m.id)}" aria-label="Message options">${ico('dots',17)}</button>`:''}<div class="reactions">${reactions}</div></div></div>`;
+   return `${separator}<div class="message-row ${isMe?'outgoing':'incoming'}">${!isMe?avatar(sender,{path:S.profiles[m.sender]?.avatarPath}):''}<div class="message-cluster">${!isMe&&S.inbox[S.selected]?.kind==='group'?`<span class="message-sender">${e(sender)}</span>`:''}<div class="message-bubble ${m.type==='deleted'?'deleted':''}">${m.statusReply&&m.type!=='deleted'?`<div class="status-reply-quote">${ico('status',15)}<span><b>Reply to ${isMe?'their':'your'} status</b><small>${e(m.statusReply.preview||'Shared status')}</small></span></div>`:''}${m.type==='deleted'?`<span class="deleted-text">${ico('info',15)} Message deleted</span>`:m.type==='sticker'?`<span class="sticker-message" role="img" aria-label="Sticker">${e(m.text||'💚')}</span>`:m.type==='text'?`<span class="message-text">${e(m.text||'').replace(/\n/g,'<br>')}</span>`:renderAttachment(m)}${['image','video','audio'].includes(m.type)&&m.text?`<span class="media-caption">${e(m.text)}</span>`:''}<div class="message-meta"><span>${formatTime(m.at)}${m.editedAt?' · edited':''}</span>${isMe?`<span class="read-ticks" aria-label="${read?'Read':'Sent'}">${ico(read?'checks':'check',15)}</span>`:''}</div></div>${m.type!=='deleted'?`<button class="message-more" type="button" data-action="message-actions" data-id="${e(m.id)}" aria-label="Message options">${ico('dots',17)}</button>`:''}<div class="reactions">${reactions}</div></div></div>`;
   }).join('');if(shouldScroll||S.messages.length<=5)requestAnimationFrame(()=>{if(scroll&&scroll.isConnected)scroll.scrollTop=scroll.scrollHeight});
   resolveMedia(box);fillAvatars(box);
  }
@@ -462,12 +472,33 @@ export function createUI(root,api,{demo=false}={}){
    inner=`<div class="dialog-icon">${ico('image',24)}</div><h2>Shared photos & videos</h2><p>${media.length} recent attachment${media.length===1?'':'s'} from this conversation.</p><div class="line-chat-gallery">${media.map(item=>`<div class="line-gallery-item">${renderAttachment(item)}<small>${e(item.fileName||item.type)} · ${e(timeAgo(item.at))}</small></div>`).join('')||'<p>No photos or videos in the recent messages.</p>'}</div><button type="button" class="btn soft full" data-action="close-modal">Back to chat</button>`;
   }
   if(kind==='status-comments'){
-   const owner=payload.owner,id=payload.statusId;
+   const owner=payload.owner,id=payload.statusId,own=owner===S.me.uid;
    const engagement=S.statusEngagement[owner+':'+id]||{likes:[],comments:[]};
-   inner=`<div class="dialog-icon">${ico('chat',24)}</div><h2>Status comments</h2><p>Comments are visible to this status's audience.</p>
-    <div class="status-comments-list">${engagement.comments.length?engagement.comments.map(c=>`<div class="status-comment"><b>${e(S.profiles[c.author]?.name||'Friend')}</b><p>${e(c.text)}</p><small>${timeAgo(c.at)}</small></div>`).join(''):'<p class="status-comments-empty">No comments yet. Be the first!</p>'}</div>
-    <form class="stack-form" data-form="status-comment"><label for="status-comment-text">Comment</label><textarea id="status-comment-text" name="text" rows="2" maxlength="350" required placeholder="Write a comment…"></textarea><button type="submit" class="btn primary full">Post comment</button></form>
+   inner=`<div class="dialog-icon">${ico('chat',24)}</div>
+    <h2>${own?'Replies to my status':'Reply privately to '+e(S.profiles[owner]?.name||'this friend')}</h2>
+    <p>${own?'Only you can see these replies. Friend replies also arrive in your normal chat.':'Your reply goes to this friend’s normal chat. Other status viewers cannot read it.'}</p>
+    ${own?`<div class="status-comments-list">${engagement.comments.length?engagement.comments.map(c=>`<div class="status-comment"><b>${e(S.profiles[c.author]?.name||'Friend')}</b><p>${e(c.text)}</p><small>${timeAgo(c.at)}</small>${c.chatId?button('Open chat','open-status-reply-chat','soft',`data-id="${e(c.chatId)}"`):''}</div>`).join(''):'<p class="status-comments-empty">No replies yet.</p>'}</div>`:''}
+    <form class="stack-form" data-form="status-comment"><label for="status-comment-text">${own?'Add a comment':'Private reply'}</label><textarea id="status-comment-text" name="text" rows="2" maxlength="350" required placeholder="Write a reply…"></textarea><button type="submit" class="btn primary full">${own?'Post comment':'Send to chat'}</button></form>
     <button type="button" class="btn soft full" data-action="return-status" data-owner="${e(owner)}">Back to status</button>`;
+  }
+  if(kind==='status-likes'){
+   const owner=payload.owner,id=payload.statusId,likes=S.statusEngagement[owner+':'+id]?.likes||[];
+   inner=`<div class="dialog-icon">${ico('heart',24)}</div><h2>Who liked my status</h2>
+    <p>Only the status owner can see this list.</p>
+    <div class="status-comments-list">${likes.length?likes.map(person=>`<div class="status-viewer">${avatar(S.profiles[person.uid]?.name||'Friend',{path:S.profiles[person.uid]?.avatarPath})}<span><b>${e(S.profiles[person.uid]?.name||'Friend')}</b><small>${timeAgo(person.at)}</small></span></div>`).join(''):'<p class="status-comments-empty">No likes yet.</p>'}</div>
+    <button type="button" class="btn soft full" data-action="return-status" data-owner="${e(owner)}">Back to status</button>`;
+  }
+  if(kind==='status-activity'){
+   const own=liveStatusItems(S.me.uid).slice(-30).reverse();
+   inner=`<div class="dialog-icon">${ico('heart',24)}</div><h2>My Status activity</h2>
+    <p>See likes and replies to your posts. Private replies also appear in Chats.</p>
+    <div class="status-activity-list">${own.map(item=>{
+     const engagement=S.statusEngagement[S.me.uid+':'+item.id]||{likes:[],comments:[]};
+     return `<section class="status-activity-item"><strong>${e(item.text?.slice(0,100)||('Shared '+item.type))}</strong><small>${timeAgo(item.at)} · ${engagement.likes.length} likes · ${engagement.comments.length} replies</small>
+      ${engagement.likes.map(person=>`<div class="status-activity-entry">${ico('heart',16)} <b>${e(S.profiles[person.uid]?.name||'Friend')}</b> liked this status</div>`).join('')}
+      ${engagement.comments.map(c=>`<div class="status-activity-entry">${ico('chat',16)} <b>${e(S.profiles[c.author]?.name||'Friend')}</b>: ${e(c.text)} ${c.chatId?button('Open chat','open-status-reply-chat','soft',`data-id="${e(c.chatId)}"`):''}</div>`).join('')}
+     </section>`;
+    }).join('')||'<p class="status-comments-empty">Post a status to see likes and replies here.</p>'}</div>`;
   }
   if(kind==='status-viewers'){
    const viewers=Object.entries(S.statusViews[payload.statusId]||{});
@@ -502,12 +533,16 @@ export function createUI(root,api,{demo=false}={}){
    </div>`;
   if(kind==='report')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Report user</h2><p>Describe the issue. Reports are sent privately for review.</p><form class="stack-form" data-form="report"><label for="report-reason">Reason</label><textarea id="report-reason" name="reason" minlength="10" maxlength="500" rows="4" placeholder="Tell us what happened…" required></textarea><button type="submit" class="btn danger full">Submit report</button></form>`;
   if(kind==='create-status'){
-   const audience={friends:'All friends',close:'Close friends',selected:'Only selected friends'}[S.statusPrivacy?.audience||'friends']||'All friends';
+   const statusSettings=S.statusPrivacy||{};
+   const audience={friends:'All friends',close:'Close friends',selected:'Only selected friends'}[statusSettings.audience||'friends']||'All friends';
+   const eligible=statusSettings.audience==='close'?statusSettings.closeFriends||[]:statusSettings.audience==='selected'?statusSettings.selectedFriends||[]:Object.keys(S.friends);
+   const eligibleCount=eligible.filter(uid=>S.friends[uid]).length;
    inner=`<div class="dialog-icon">${ico('status',24)}</div><h2>New status</h2><p>Share an update for 24 hours.</p>
     <div class="status-audience-strip">${ico('shield',18)} Audience: <strong>${audience}</strong> ${button('Change','status-privacy','soft')}</div>
     <form class="stack-form" data-form="create-status"><label for="status-text">Your update</label><textarea id="status-text" name="text" maxlength="550" rows="4" placeholder="What's happening?"></textarea>
     <label for="status-media">Photo or tiny video (free plan: under 245 KB)</label><input id="status-media" name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
     <small id="status-upload-label">Only your selected audience can view this.</small>
+    <p class="status-private-note" id="status-viewers-note">${eligibleCount?`Visible to ${eligibleCount} accepted friend${eligibleCount===1?'':'s'}.`:'No eligible friends yet — this status will be visible only to you. You can still post.'}</p>
     ${S.statusPrivacy?.audience==='friends'?'<label class="status-reshare-permission"><input type="checkbox" name="allowReshare"> Allow friends to reshare to other original viewers</label>':'<p class="status-private-note">Private-audience statuses cannot be reshared.</p>'}
     <button class="btn primary full" type="submit">${ico('plus',18)} Post status</button></form>`;
   }
@@ -515,7 +550,8 @@ export function createUI(root,api,{demo=false}={}){
    const uid=payload.uid,own=uid===S.me.uid,profile=S.profiles[uid]||(own?S.profile:{}),items=liveStatusItems(uid);
    inner=`<div class="status-viewer-title">${avatar(profile.name||'Friend',{path:profile.avatarPath})}<div><h2>${e(own?'My status':profile.name||'Friend')}</h2><p>Visible for 24 hours · ${items.length} update${items.length===1?'':'s'}</p></div></div><div class="status-cards">${items.map(item=>`<article class="status-card"><div class="status-card-head"><small>${e(timeAgo(item.at))}</small>${own?button(`${ico('trash',16)} Delete`,'delete-status','quiet',`data-id="${e(item.id)}"`):''}</div>${item.path?`<div class="attachment status-attachment">${item.type==='video'?`<video data-media-path="${e(item.path)}" controls preload="metadata" playsinline></video><button type="button" class="attachment-expand" data-action="view-media" data-media-type="video" data-path="${e(item.path)}" data-name="Status video" aria-label="Open status video fullscreen">${ico('video',16)} Full screen</button>`:`<button type="button" class="media-preview-btn" data-action="view-media" data-path="${e(item.path)}" data-name="Status photo" aria-label="View status image fullscreen"><img data-media-path="${e(item.path)}" alt="Status photo" loading="lazy"></button>`}</div>`:''}${item.text?`<p class="status-card-text">${e(item.text).replace(/\n/g,'<br>')}</p>`:''}<div class="status-social" data-owner="${e(uid)}" data-id="${e(item.id)}">
    <button type="button" data-action="status-like" data-owner="${e(uid)}" data-id="${e(item.id)}" aria-label="Like status">${ico('heart',18)} <span>Like</span></button>
-   <button type="button" data-action="status-comments" data-owner="${e(uid)}" data-id="${e(item.id)}">${ico('chat',18)} Comment</button>
+   <button type="button" data-action="status-comments" data-owner="${e(uid)}" data-id="${e(item.id)}">${ico('chat',18)} ${own?'Replies':'Reply privately'}</button>
+   ${own?button(`${ico('heart',17)} Who liked`,'status-likes','soft',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
    ${!own&&item.allowReshare===true&&item.audience==='friends'?button(`${ico('share',17)} Reshare`,'status-reshare','quiet',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
    ${own?button(`${ico('eye',17)} ${Object.keys(S.statusViews[item.id]||{}).length} seen`,'status-viewers','quiet',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
    </div><div class="status-social-count" data-owner="${e(uid)}" data-id="${e(item.id)}">Likes and comments</div></article>`).join('')||'<div class="empty-chat"><h3>No active status</h3><p>Post a status to share an update with friends.</p></div>'}</div>${own?button(`${ico('plus',17)} Add another status`,'create-status','soft'):''}`;
@@ -584,20 +620,26 @@ export function createUI(root,api,{demo=false}={}){
   host.querySelector('[data-action="toggle-camera"]')?.classList.toggle('active',!!details.cameraOff);
   // Ended/toast events are handled above, without re-creating the call screen.
  }
+ function updateStatusCount(owner,statusId){
+  const data=S.statusEngagement[owner+':'+statusId];
+  if(!data)return;
+  const social=[...root.querySelectorAll('.status-social')].find(el=>el.dataset.owner===owner&&el.dataset.id===statusId);
+  if(!social)return;
+  const liked=data.likes.some(person=>person.uid===S.me.uid),like=social.querySelector('[data-action="status-like"]');
+  if(like){like.classList.toggle('liked',liked);like.setAttribute('aria-pressed',String(liked));}
+  const count=[...root.querySelectorAll('.status-social-count')].find(el=>el.dataset.owner===owner&&el.dataset.id===statusId);
+  if(count)count.textContent=owner===S.me.uid?
+   `${data.likes.length} likes · ${data.comments.length} private replies`:
+   `${liked?'You liked this status':'You can like this status'} · Replies go to chat`;
+ }
  async function refreshStatusSocial(owner,statusId){
   if(!api.getStatusEngagement)return;
   const data=await api.getStatusEngagement(owner,statusId);
   S.statusEngagement[owner+':'+statusId]=data;
-  const social=[...root.querySelectorAll('.status-social')].find(el=>el.dataset.owner===owner&&el.dataset.id===statusId);
-  if(social){
-   const liked=data.likes.some(person=>person.uid===S.me.uid),like=social.querySelector('[data-action="status-like"]');
-   if(like){like.classList.toggle('liked',liked);like.setAttribute('aria-pressed',String(liked));}
-   const count=[...root.querySelectorAll('.status-social-count')].find(el=>el.dataset.owner===owner&&el.dataset.id===statusId);
-   if(count)count.textContent=`${data.likes.length} likes · ${data.comments.length} comments`;
-  }
+  updateStatusCount(owner,statusId);
   if(S.modal?.kind==='status-comments'&&S.modal.owner===owner&&S.modal.statusId===statusId){
    const target=root.querySelector('.status-comments-list');
-   if(target)target.innerHTML=data.comments.length?data.comments.map(c=>`<div class="status-comment"><b>${e(S.profiles[c.author]?.name||'Friend')}</b><p>${e(c.text)}</p><small>${timeAgo(c.at)}</small></div>`).join(''):'<p class="status-comments-empty">No comments yet. Be the first!</p>';
+   if(target)target.innerHTML=data.comments.length?data.comments.map(c=>`<div class="status-comment"><b>${e(S.profiles[c.author]?.name||'Friend')}</b><p>${e(c.text)}</p><small>${timeAgo(c.at)}</small>${c.chatId?button('Open chat','open-status-reply-chat','soft',`data-id="${e(c.chatId)}"`):''}</div>`).join(''):'<p class="status-comments-empty">No replies yet.</p>';
   }
  }
  async function saveMedia(path,name){
@@ -735,7 +777,10 @@ export function createUI(root,api,{demo=false}={}){
       ...media,text,owner:S.me.uid,allowReshare,
       at:Date.now(),expiresAt:Date.now()+86400000
      };
-     showModal(null);setTab('status');toast('Status shared with your selected viewers');
+     showModal(null);setTab('status');
+     if(created.fanoutWarning)toast('Status saved, but some friends could not receive it. Check Firebase Realtime Database rules.','error');
+     else if(created.privateOnly)toast('Status posted privately — only you can see it until you have friends.');
+     else toast('Status shared with your selected viewers');
     }catch(err){
      if(label?.isConnected)label.textContent='Not posted · '+parseError(err);
      throw err;
@@ -750,8 +795,20 @@ export function createUI(root,api,{demo=false}={}){
     showModal(null);drawSidebar();toast('Close friends updated.');
    }
    if(type==='status-comment'){
-    const {owner,statusId}=S.modal;await api.commentStatus(owner,statusId,values.get('text'));
-    await refreshStatusSocial(owner,statusId);showModal('status-comments',{owner,statusId});toast('Comment posted');
+    const {owner,statusId}=S.modal;
+    const result=await api.commentStatus(owner,statusId,values.get('text'));
+    if(result?.chatId){
+     showModal(null);
+     // Friends already have a direct chat; preserve the inbox if the realtime
+     // listener has not delivered its latest snapshot yet.
+     S.inbox[result.chatId]??={chatId:result.chatId,kind:'direct',peerUid:owner,title:S.profiles[owner]?.name||'Friend',updatedAt:Date.now()};
+     setTab('chats');await openChat(result.chatId);
+     toast('Private status reply sent to chat');
+    }else{
+     await refreshStatusSocial(owner,statusId);
+     showModal('status-comments',{owner,statusId});
+     toast('Comment added to your status');
+    }
    }
    if(type==='send-message')await sendComposer(form);
    if(type==='find-user'){
@@ -809,6 +866,30 @@ export function createUI(root,api,{demo=false}={}){
    await api.likeStatus(el.dataset.owner,id);await refreshStatusSocial(el.dataset.owner,id);
   });
   if(kind==='status-comments'){showModal('status-comments',{owner:el.dataset.owner,statusId:id});return;}
+  if(kind==='status-likes')return action(el,async()=>{
+   if(el.dataset.owner!==S.me.uid)throw Error('Only the status owner can see likes.');
+   await refreshStatusSocial(S.me.uid,id);
+   const users=S.statusEngagement[S.me.uid+':'+id]?.likes||[];
+   await Promise.all(users.filter(person=>!S.profiles[person.uid]).slice(0,30).map(person=>fetchProfile(person.uid).catch(()=>null)));
+   showModal('status-likes',{owner:S.me.uid,statusId:id});
+  });
+  if(kind==='status-activity')return action(el,async()=>{
+   await Promise.all(liveStatusItems(S.me.uid).map(item=>refreshStatusSocial(S.me.uid,item.id)));
+   const ids=[...new Set(Object.values(S.statusEngagement).flatMap(x=>[
+    ...x.likes.map(p=>p.uid),...x.comments.map(c=>c.author)
+   ]))].filter(uid=>uid&&!S.profiles[uid]).slice(0,40);
+   await Promise.all(ids.map(uid=>fetchProfile(uid).catch(()=>null)));
+   showModal('status-activity');
+  });
+  if(kind==='open-status-reply-chat'){
+   const chatId=id;
+   if(!chatId||!Object.values(S.friends).some(friend=>friend.chatId===chatId))throw Error('This private conversation is no longer available.');
+   showModal(null);setTab('chats');
+   const peer=Object.keys(S.friends).find(uid=>S.friends[uid]?.chatId===chatId);
+   S.inbox[chatId]??={chatId,kind:'direct',peerUid:peer,title:S.profiles[peer]?.name||'Friend',updatedAt:Date.now()};
+   await openChat(chatId);
+   return;
+  }
   if(kind==='status-reshare')return action(el,async()=>{
    if(!confirm('Reshare this status only to friends who could already see the original?'))return;
    await api.reshareStatus(el.dataset.owner,id);showModal(null);setTab('status');toast('Status reshared to eligible friends');
