@@ -159,7 +159,12 @@ export async function createService(){
    if(title.length<2||title.length>60||about.length>180)fail('Invalid profile details.');
    await update(at('profiles',mine()),{name:title,bio:about,avatarPath:asText(avatarPath),updatedAt:Date.now()});
   },
-  setDiscovery:async enabled=>{await update(at('profiles',mine()),{discoverable:!!enabled});return {discoverable:!!enabled}},
+  setDiscovery:async enabled=>{
+   const connected=await friends();
+   const publicConnections=enabled?Object.fromEntries(Object.keys(connected).slice(0,50).map(x=>[x,true])):{};
+   await update(at('profiles',mine()),{discoverable:!!enabled,publicConnections});
+   return {discoverable:!!enabled};
+  },
   getFriendSuggestions:async()=>{
    const all=await friends(),seen=new Set([mine(),...Object.keys(all)]),ranking=new Map();
    for(const peer of Object.keys(all).slice(0,25)){
@@ -320,7 +325,11 @@ export async function createService(){
    const result=await runTransaction(path,old=>old?null:true,{applyLocally:false});
    return {liked:result.snapshot.val()===true};
   },
-  markRead:chatId=>set(at('readReceipts',chatId,mine()),Date.now()),
+  markRead:async chatId=>{
+   const now=Date.now();
+   await set(at('readReceipts',chatId,mine()),now);
+   if(await read('userChats',mine(),chatId))await update(at('userChats',mine(),chatId),{lastReadAt:now});
+  },
   setTyping:(chatId,active)=>set(at('typing',chatId,mine()),active?serverTimestamp():null),
   createStatus:async data=>{
    const text=asText(data.text).trim();
@@ -354,6 +363,11 @@ export async function createService(){
   getMediaUrl:async path=>{
    if(!path)return '';
    if(/^data:(image|audio|video)\//.test(path))return path;
+   // Read existing Firebase Storage attachments only; new uploads use RTDB.
+   if(/^(avatars|media|stories)\//.test(path)){
+    const storage=await import('firebase/storage');
+    return storage.getDownloadURL(storage.ref(storage.getStorage(app),path));
+   }
    const item=await read('crodytoMedia',path);
    if(!item||!isMediaType(item.mime)||!item.data)fail('Media not found or access denied.');
    return 'data:'+item.mime+';base64,'+item.data;
