@@ -274,8 +274,8 @@ try{
   await ctx.database().ref().update({
    'profiles/mira':{uid:'mira',name:'Mira',username:'mira'},
    'profiles/noah':{uid:'noah',name:'Noah',username:'noah'},
-   'chats/'+recoveryChat:{kind:'direct',createdBy:'mira',createdAt:recoveryTime,updatedAt:recoveryTime},
-   'members/'+recoveryChat:{mira:true,noah:true},
+   ['chats/'+recoveryChat]:{kind:'direct',createdBy:'mira',createdAt:recoveryTime,updatedAt:recoveryTime},
+   ['members/'+recoveryChat]:{mira:true,noah:true},
    'friends/mira/noah':{chatId:recoveryChat,since:recoveryTime},
    'userChats/mira/'+recoveryChat:{chatId:recoveryChat,kind:'direct',peerUid:'noah',updatedAt:recoveryTime},
    'requests/mira/noah':null
@@ -306,7 +306,7 @@ try{
   await ctx.database().ref().update({
    'profiles/lena':{uid:'lena',name:'Lena',username:'lena'},
    'profiles/omar':{uid:'omar',name:'Omar',username:'omar'},
-   'chats/'+occupied:{kind:'direct',createdBy:'omar',createdAt:recoveryAt,updatedAt:recoveryAt},
+   ['chats/'+occupied]:{kind:'direct',createdBy:'omar',createdAt:recoveryAt,updatedAt:recoveryAt},
    'members/'+occupied+'/omar':true,
    'requests/lena/omar':{uid:'omar',name:'Omar',username:'omar',at:recoveryAt}
   });
