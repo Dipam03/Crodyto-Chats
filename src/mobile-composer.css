@@ -110,3 +110,8 @@
  .composer-tools .compose-tool{min-height:40px}
  .emoji-tray,.sticker-tray{max-height:110px}
 }
+
+/* The sample-mode label must never cover the Send button on small phones. */
+@media(max-width:560px){
+ .app-shell.mobile-chat + .preview-banner{display:none}
+}
