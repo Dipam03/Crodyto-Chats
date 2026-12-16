@@ -163,3 +163,37 @@ html,body{width:100%;min-height:100%;margin:0;background:var(--canvas);color:var
 }
 /* No floating profile overlay hiding the chat composer on narrow devices. */
 @media(max-width:560px){.app-shell.mobile-chat .profile-floating{display:none}}
+
+/* Home-only quick-add: anchored to the lower right, above mobile navigation. */
+.home-add-friend-fab{
+ position:fixed;right:clamp(18px,2.5vw,38px);bottom:clamp(20px,3vh,38px);
+ width:60px;height:60px;border:0;border-radius:21px;z-index:20;
+ display:grid;place-items:center;color:#fff;background:var(--brand);
+ box-shadow:0 12px 30px rgba(16,67,150,.24);cursor:pointer;
+ transition:transform .16s ease,box-shadow .16s ease;
+}
+.home-add-friend-fab:hover{transform:translateY(-3px);box-shadow:0 15px 32px rgba(16,67,150,.3)}
+.home-add-friend-fab:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.home-add-friend-fab[hidden],.app-shell.mobile-chat .home-add-friend-fab{display:none!important}
+.mutual-suggestions{margin-top:22px;border-top:1px solid var(--border);padding-top:17px}
+.mutual-suggestions>header{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:12px}
+.mutual-suggestions h3{font-size:17px;margin:0 0 5px;color:var(--ink)}
+.mutual-suggestions header small{font-size:11px;color:var(--muted)}
+.mutual-refresh{border:1px solid var(--border);background:var(--canvas);color:var(--brand);font-size:12px;font-weight:750;border-radius:12px;padding:10px;display:flex;align-items:center;gap:5px;flex:none;cursor:pointer}
+.mutual-refresh:hover{background:var(--brand-soft)}
+.mutual-suggestion-empty{font-size:12px;line-height:1.6;color:var(--muted);border-radius:13px;background:var(--canvas);padding:15px}
+.mutual-suggestion-list{display:grid;gap:5px}
+.mutual-suggestion-row{display:flex;align-items:center;gap:10px;padding:10px 7px;border-radius:14px}
+.mutual-suggestion-row:hover{background:var(--row-hover)}
+.mutual-suggestion-row .avatar{width:43px;height:43px;flex-shrink:0;border-radius:15px}
+.mutual-suggestion-person{display:grid;gap:4px;flex:1;min-width:0}
+.mutual-suggestion-person b{font-size:12px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mutual-suggestion-person small{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;white-space:nowrap}
+.mutual-suggestion-row .btn{min-height:35px;padding:6px 11px;font-size:11px;flex:none;white-space:nowrap}
+@media(max-width:560px){
+ .home-add-friend-fab{width:56px;height:56px;right:17px;bottom:calc(88px + env(safe-area-inset-bottom));border-radius:18px}
+ .mutual-suggestion-row{padding:9px 2px;gap:8px}
+ .mutual-suggestion-row .avatar{width:38px;height:38px}
+ .mutual-suggestion-row .btn{padding:6px 8px}
+ .mutual-suggestions>header{gap:8px}
+}
