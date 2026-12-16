@@ -286,7 +286,7 @@ try{
    ['chats/'+recoveryChat]:{kind:'direct',createdBy:'mira',createdAt:recoveryTime,updatedAt:recoveryTime},
    ['members/'+recoveryChat]:{mira:true,noah:true},
    'friends/mira/noah':{chatId:recoveryChat,since:recoveryTime},
-   'userChats/mira/'+recoveryChat:{chatId:recoveryChat,kind:'direct',peerUid:'noah',updatedAt:recoveryTime},
+   ['userChats/mira/'+recoveryChat]:{chatId:recoveryChat,kind:'direct',peerUid:'noah',updatedAt:recoveryTime},
    'requests/mira/noah':null
   });
  });
