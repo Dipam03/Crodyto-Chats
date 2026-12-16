@@ -297,6 +297,47 @@ try{
  }));
  await assertSucceeds(mira.ref('messages/'+recoveryChat+'/recovered').once('value'));
 
+ // Another real-world failure: a prior attempt from the sender reserved the
+ // deterministic DM ID. The recipient cannot overwrite or read that chat,
+ // but may accept using a new ID without touching the stale private record.
+ const occupied='dm_4xlena_4xomar',replacement='dm_4xlena_4xomar_recovered';
+ const recoveryAt=Date.now();
+ await env.withSecurityRulesDisabled(async ctx=>{
+  await ctx.database().ref().update({
+   'profiles/lena':{uid:'lena',name:'Lena',username:'lena'},
+   'profiles/omar':{uid:'omar',name:'Omar',username:'omar'},
+   'chats/'+occupied:{kind:'direct',createdBy:'omar',createdAt:recoveryAt,updatedAt:recoveryAt},
+   'members/'+occupied+'/omar':true,
+   'requests/lena/omar':{uid:'omar',name:'Omar',username:'omar',at:recoveryAt}
+  });
+ });
+ const lena=env.authenticatedContext('lena').database();
+ const omar=env.authenticatedContext('omar').database();
+ await assertFails(lena.ref('chats/'+occupied).set({
+  kind:'direct',createdBy:'lena',createdAt:recoveryAt,updatedAt:recoveryAt
+ }));
+ await assertFails(lena.ref('chats/'+occupied).once('value'));
+ await assertSucceeds(lena.ref('chats/'+replacement).set({
+  kind:'direct',createdBy:'lena',createdAt:recoveryAt,updatedAt:recoveryAt
+ }));
+ await assertSucceeds(lena.ref().update({
+  ['members/'+replacement+'/lena']:true,
+  ['members/'+replacement+'/omar']:true
+ }));
+ await assertSucceeds(lena.ref().update({
+  ['friends/lena/omar']:{chatId:replacement,since:recoveryAt},
+  ['friends/omar/lena']:{chatId:replacement,since:recoveryAt},
+  ['userChats/lena/'+replacement]:{chatId:replacement,kind:'direct',peerUid:'omar',updatedAt:recoveryAt},
+  ['userChats/omar/'+replacement]:{chatId:replacement,kind:'direct',peerUid:'lena',updatedAt:recoveryAt},
+  ['requests/lena/omar']:null
+ }));
+ const recoveredFriend=await assertSucceeds(omar.ref('friends/omar/lena').once('value'));
+ assert.equal(recoveredFriend.val().chatId,replacement);
+ await assertSucceeds(omar.ref('messages/'+replacement+'/hi').set({
+  sender:'omar',type:'text',text:'Accepted after recovery',at:Date.now()
+ }));
+ await assertFails(eve.ref('messages/'+replacement).once('value'));
+
  assert(true);
  console.log('PASS Realtime Database emulator: chats, receipts, privacy, blocked user, no impersonation');
 }finally{await env.cleanup()}
