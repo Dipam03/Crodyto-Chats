@@ -130,7 +130,7 @@ try{
  const album={name:'Holiday photos',createdBy:'alice',createdAt:Date.now()};
  await assertSucceeds(alice.ref('chatAlbums/direct1/a1').set(album));
  await assertFails(eve.ref('chatAlbums/direct1').once('value'));
- await assertSucceeds(alice.ref('messages/direct1/img1').set({sender:'alice',type:'image',path:'photo1',mime:'image/png',at:Date.now()}));
+ await assertSucceeds(alice.ref('messages/direct1/img1').set({sender:'alice',type:'image',text:'',path:'photo1',mime:'image/png',at:Date.now()}));
  await assertSucceeds(bob.ref('chatAlbums/direct1/a1/items/img1').set({path:'photo1',messageId:'img1',addedBy:'bob',at:Date.now()}));
  await assertFails(eve.ref('chatAlbums/direct1/a1/items/img1').remove());
  await assertFails(bob.ref('chatAlbums/direct1/a1/items/forged').set({path:'other',messageId:'forged',addedBy:'bob',at:Date.now()}));
