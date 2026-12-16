@@ -6,7 +6,7 @@
 
 - Firebase Auth only after a one-time **email code** verified on Cloud Functions; email address normalized before lookup; no password form.
 - OTP values are generated with cryptographic randomness and stored as **HMAC digest** using an `OTP_SECRET` stored in Firebase Secrets, not as plaintext code. Five-minute expiry, one-minute resend cooldown, up to five guesses per code, separate per-email/IP rate limiting.
-- Firebase custom token generated **server-side only** after OTP verification. SMTP credentials and HMAC secret are not in client code.
+- Firebase custom token generated **server-side only** after OTP verification. Resend Email API credentials and HMAC secret are not in client code.
 - RTDB default-deny rules; membership checks for chats, messages, typing, calls and read receipts. Private owner-only inbox, friend and request reads. Messages, friendships, members, groups and OTP nodes are not directly writable by clients.
 - Cloud Functions authorize chat membership, sender, direct-chat blocking, friend status, group admin/member changes, media path/content metadata, edit/delete ownership, report limits and calling participants.
 - File uploads are restricted by Firebase Storage rules with chat membership checked against an **Admin-maintained Firestore mirror**, and a 25 MB MIME allowlist. Avatars limited to authenticated owner upload, up to 5 MB.
@@ -17,7 +17,7 @@
 
 1. **No end-to-end encryption (E2EE).** Firebase and privileged backend administrators can potentially access chat content and media. Do **not** market it as equivalent to the E2EE security model of WhatsApp/Signal.
 2. **Attachment URLs:** Firebase Storage download URLs are bearer-style URLs; anyone obtaining a valid URL may be able to use it until revoked. User removal and server authorization do not guarantee that a previously disclosed download URL becomes unusable. Restrict sharing, rotate/revoke tokens when necessary, and design a stricter media delivery model before sensitive usage.
-3. **No complete App Check deployment:** App Check is optional/configurable; deploy and enforce after confirming all clients. Per-IP limits are best-effort and not a substitute for abuse protection and monitoring. Email enumeration, SMTP cost abuse and IP spoofing/forwarded identity require real-world testing and protections.
+3. **No complete App Check deployment:** App Check is optional/configurable; deploy and enforce after confirming all clients. Per-IP limits are best-effort and not a substitute for abuse protection and monitoring. Email enumeration, Resend Email API cost abuse and IP spoofing/forwarded identity require real-world testing and protections.
 4. **Cloud Functions race conditions:** Cross-service membership mirror and RTDB writes are not atomic across Firestore/RTDB. Under simultaneous removals or outages, short-lived inconsistencies are possible. Requires integration testing and idempotent compensation before high-volume use.
 5. **No emulator-based rule authorization tests in this ZIP.** The rule tests included are static syntax/structure checks, not proofs that real Firebase rules are fully secure. Test unauthorized reads and Storage access in emulator and staging.
 6. **WebRTC media:** The direct-calling preview only has public STUN and no TURN; it is not suitable for reliable production calls across all networks. WebRTC media is encrypted in transit by the protocol, but the app itself has not implemented a verified end-to-end identity/key trust scheme.

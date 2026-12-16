@@ -1,11 +1,16 @@
 import {canUseCalling} from './lib/utils.js';
 
-/* Peer-to-peer WebRTC for direct calls. STUN only: add a TURN relay for reliable production calls. */
+/* Peer-to-peer WebRTC; TURN must be configured for reliable real-world mobile-network calls. */
 export function createCalling(api,me,hooks={}){
  let pc=null,local=null,remote=null,callId=null,chatId=null,unsubscribe=null;
  let currentType='audio',currentDirection='',muted=false,cameraOff=false;
  let queued=[],seen=new Set(),pendingRemote=[];
  const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]};
+ // Vite variables are public: use only short-lived TURN credentials, never a long-lived TURN secret.
+ const turnUrl=import.meta.env.VITE_TURN_URL;
+ const turnUsername=import.meta.env.VITE_TURN_USERNAME;
+ const turnCredential=import.meta.env.VITE_TURN_CREDENTIAL;
+ if(turnUrl&&turnUsername&&turnCredential)rtcConfig.iceServers.push({urls:turnUrl,username:turnUsername,credential:turnCredential});
  const state=()=>({active:!!pc,callId,chatId,type:currentType,muted,cameraOff,direction:currentDirection});
  const emit=(event,details)=>hooks.onEvent?.(event,{...state(),...details});
  const ensure=()=>{if(!canUseCalling())throw Error('Audio/video calling needs HTTPS, WebRTC, and microphone access.');};

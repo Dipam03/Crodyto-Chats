@@ -3,6 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Only Admin SDK writes membership mirrors for Cloud Storage authorization.
     match /chatMembers/{chatId} { allow read, write: if false; }
+    match /statusAccess/{owner} { allow read, write: if false; }
     match /{document=**} { allow read, write: if false; }
   }
 }

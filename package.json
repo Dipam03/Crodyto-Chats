@@ -1,7 +1,7 @@
 {
   "name": "crodyto-chats",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -11,13 +11,13 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --test test/*.test.js",
+    "diagnose:otp": "node tools/check-email-service.mjs",
     "check": "npm run test && npm run build",
     "android:init": "npm run build && npx cap add android",
     "android:sync": "npm run build && npx cap sync android",
     "android:open": "npx cap open android",
     "ios:init": "npm run build && npx cap add ios",
-    "ios:sync": "npm run build && npx cap sync ios",
-    "diagnose:otp": "node tools/diagnose-otp.mjs"
+    "ios:sync": "npm run build && npx cap sync ios"
   },
   "dependencies": {
     "firebase": "^13.5.1",

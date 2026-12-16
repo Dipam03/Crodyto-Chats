@@ -4,6 +4,7 @@ const admin=require('firebase-admin');
 const {sendOtpEmail}=require('./lib/email.cjs');
 const crypto=require('node:crypto');
 const v=require('./lib/validate.cjs');
+const statusModel=require('./lib/status.cjs');
 
 admin.initializeApp({databaseURL:'https://crodytolaunchingsoon-default-rtdb.asia-southeast1.firebasedatabase.app',storageBucket:'crodytolaunchingsoon.firebasestorage.app'});
 const db=admin.database();
@@ -11,6 +12,41 @@ const fdb=admin.firestore();
 const OTP_SECRET=defineSecret('OTP_SECRET');
 const RESEND_API_KEY=defineSecret('RESEND_API_KEY');
 const RESEND_FROM=defineSecret('RESEND_FROM');
+// A missing or inaccessible Secret Manager secret used to surface as a generic
+// functions/internal error before OTP delivery even began.
+function otpSecret(param, name) {
+ let value;
+ try { value=param.value(); }
+ catch(err) {
+  console.error(`[OTP configuration] Cannot read ${name}:`,err?.code||err?.message||'unknown');
+  fail('failed-precondition','Email login is not configured on this server.');
+ }
+ if(typeof value!=='string'||!value.trim()) {
+  console.error(`[OTP configuration] ${name} is missing or empty`);
+  fail('failed-precondition','Email login is not configured on this server.');
+ }
+ return value.trim();
+}
+function otpSettings(withEmail=false) {
+ const secret=otpSecret(OTP_SECRET,'OTP_SECRET');
+ if(secret.length<32){
+  console.error('[OTP configuration] OTP_SECRET is too short');
+  fail('failed-precondition','Email login has an invalid server configuration.');
+ }
+ if(!withEmail)return {secret};
+ const apiKey=otpSecret(RESEND_API_KEY,'RESEND_API_KEY');
+ const from=otpSecret(RESEND_FROM,'RESEND_FROM');
+ if(!/^re_[a-zA-Z0-9_\-]{8,}$/.test(apiKey) || !/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(from.match(/<([^<>]+)>/)?.[1]||from)) {
+  console.error('[OTP configuration] Resend API key or verified sender format invalid');
+  fail('failed-precondition','Email service is not configured.');
+ }
+ return {secret,apiKey,from};
+}
+function otpServiceFailure(label,err) {
+ if(err instanceof HttpsError)throw err;
+ console.error(`[OTP ${label}]`,err);
+ fail('unavailable','Email login is temporarily unavailable. Please try again later.');
+}
 const base={region:'asia-southeast1',memory:'256MiB',maxInstances:20,enforceAppCheck:process.env.ENFORCE_APP_CHECK==='true'};
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 const loggedIn=r=>{if(!r.auth?.uid)fail('unauthenticated','Sign in required.');return r.auth.uid;};
@@ -37,52 +73,73 @@ async function requireFriendly(a,b){if(await isBlocked(a,b))fail('permission-den
 async function requireProfile(uid){const p=await profile(uid);if(!p)fail('failed-precondition','Create a profile first.');return p;}
 async function requireDirect(id,caller){const c=(await db.ref(path('chats',id)).get()).val();if(!c||c.kind!=='direct')fail('failed-precondition','Only direct conversations support calls.');await requireMember(id,caller);const people=Object.keys((await db.ref(path('members',id)).get()).val()||{});const target=people.find(p=>p!==caller);if(!target)fail('failed-precondition','No other participant.');await requireFriendly(caller,target);return target;}
 async function mirror(id,users){await fdb.doc(`chatMembers/${id}`).set({members:users});}
+// Storage rules cannot read RTDB friends; maintain an Admin-only Firestore
+// access list. Remove permissions before deleting friendship records.
+async function syncStoryAccess(owner){
+ const friends=(await db.ref(path('friends',owner)).get()).val()||{};
+ const members=[owner,...Object.keys(friends)];
+ await fdb.doc(`statusAccess/${owner}`).set({members});
+}
+async function revokeStoryAccess(a,b){
+ for(const owner of [a,b]){
+  const other=owner===a?b:a,doc=fdb.doc(`statusAccess/${owner}`);
+  const snap=await doc.get(),members=snap.exists?snap.data().members||[]:[owner];
+  await doc.set({members:members.filter(person=>person!==other)});
+ }
+}
+
 
 exports.requestOtp=onCall({...base,secrets:[OTP_SECRET,RESEND_API_KEY,RESEND_FROM]},async r=>{
- const e=emailFrom(r),now=Date.now(),secret=OTP_SECRET.value();
- if(!secret || secret.length<32)fail('failed-precondition','OTP service is not configured.');
- if(!RESEND_API_KEY.value() || !RESEND_FROM.value())fail('failed-precondition','Email delivery is not configured.');
- const ip=String(r.rawRequest?.ip||'unknown');
- await rateLimit(secret,'otp-send-ip',ip,16,3600000);
- await rateLimit(secret,'otp-send-email',e,6,3600000);
- const code=String(crypto.randomInt(100000,1000000)),nonce=crypto.randomBytes(16).toString('hex');
- const ref=db.ref(path('otp',v.digest(secret,'mail',e)));
- const result=await ref.transaction(old=>{
-  if(old&&now-old.sentAt<60000)return;
-  return {sentAt:now,expiresAt:now+5*60*1000,nonce,digest:v.digest(secret,e,nonce,code),attempts:0,used:false};
- });
- if(!result.committed)fail('resource-exhausted','Please wait 60 seconds before requesting another code.');
  try {
-  await sendOtpEmail({apiKey:RESEND_API_KEY.value(),from:RESEND_FROM.value(),to:e,code});
- } catch(err){
-  // Release OTP cooldown on provider failure so users can retry.
-  const current=(await ref.get()).val();if(current?.nonce===nonce)await ref.remove();
-  console.error('OTP delivery failed',{status:err?.status||0,code:err?.providerCode||err?.name||'send_error'});fail('unavailable','Email delivery failed. Check the sender domain and provider setup.');
- }
- return {ok:true,expiresIn:300};
+  const e=emailFrom(r),now=Date.now();
+  const {secret,apiKey,from}=otpSettings(true);
+  const ip=String(r.rawRequest?.ip||'unknown');
+  await rateLimit(secret,'otp-send-ip',ip,16,3600000);
+  await rateLimit(secret,'otp-send-email',e,6,3600000);
+  const code=String(crypto.randomInt(100000,1000000)),nonce=crypto.randomBytes(16).toString('hex');
+  const ref=db.ref(path('otp',v.digest(secret,'mail',e)));
+  const result=await ref.transaction(old=>{
+   if(old&&now-old.sentAt<60000)return;
+   return {sentAt:now,expiresAt:now+5*60*1000,nonce,digest:v.digest(secret,e,nonce,code),attempts:0,used:false};
+  });
+  if(!result.committed)fail('resource-exhausted','Please wait 60 seconds before requesting another code.');
+  try {
+   await sendOtpEmail({apiKey,from,to:e,code});
+  } catch(err) {
+   // Allow immediate retry after Resend failures, without exposing credentials.
+   const current=(await ref.get()).val();
+   if(current?.nonce===nonce)await ref.remove();
+   console.error('[OTP email delivery failed]',{status:err?.status||0,code:err?.providerCode||err?.name||'provider-error'});
+   fail('unavailable','Could not send the email code. Please try again later.');
+  }
+  return {ok:true,expiresIn:300};
+ } catch(err){return otpServiceFailure('requestOtp',err);}
 });
 
 exports.verifyOtp=onCall({...base,secrets:[OTP_SECRET]},async r=>{
- const e=emailFrom(r),code=String(r.data?.code||''),secret=OTP_SECRET.value();
- if(!secret || secret.length<32)fail('failed-precondition','OTP service is not configured.');
- if(!/^\d{6}$/.test(code))fail('invalid-argument','Enter the 6-digit code.');
- await rateLimit(secret,'otp-verify-ip',String(r.rawRequest?.ip||'unknown'),40,3600000);
- await rateLimit(secret,'otp-verify-email',e,24,3600000);
- const ref=db.ref(path('otp',v.digest(secret,'mail',e))),now=Date.now();
- const tr=await ref.transaction(old=>{
-  if(!old||old.used||old.expiresAt<now||old.attempts>=5)return;
-  const good=v.constantEqual(old.digest,v.digest(secret,e,old.nonce,code));
-  return {...old,attempts:old.attempts+1,used:good};
- });
- if(!tr.committed||!tr.snapshot.val()?.used)fail('permission-denied','Invalid or expired verification code.');
- let account;
- try{account=await admin.auth().getUserByEmail(e)}catch(err){
-  if(err.code!=='auth/user-not-found')throw err;
-  try{account=await admin.auth().createUser({email:e,emailVerified:true})}catch(conflict){if(conflict.code==='auth/email-already-exists')account=await admin.auth().getUserByEmail(e);else throw conflict;}
- }
- if(account.disabled)fail('permission-denied','This account has been disabled.');
- if(!account.emailVerified)await admin.auth().updateUser(account.uid,{emailVerified:true});
- return {token:await admin.auth().createCustomToken(account.uid)};
+ try {
+  const e=emailFrom(r),code=String(r.data?.code||'');
+  if(!/^\d{6}$/.test(code))fail('invalid-argument','Enter the 6-digit code.');
+  const {secret}=otpSettings(false);
+  const ip=String(r.rawRequest?.ip||'unknown');
+  await rateLimit(secret,'otp-verify-ip',ip,40,3600000);
+  await rateLimit(secret,'otp-verify-email',e,24,3600000);
+  const ref=db.ref(path('otp',v.digest(secret,'mail',e))),now=Date.now();
+  const tr=await ref.transaction(old=>{
+   if(!old||old.used||old.expiresAt<now||old.attempts>=5)return;
+   const good=v.constantEqual(old.digest,v.digest(secret,e,old.nonce,code));
+   return {...old,attempts:old.attempts+1,used:good};
+  });
+  if(!tr.committed||!tr.snapshot.val()?.used)fail('permission-denied','Invalid or expired verification code.');
+  let account;
+  try{account=await admin.auth().getUserByEmail(e)}catch(err){
+   if(err.code!=='auth/user-not-found')throw err;
+   try{account=await admin.auth().createUser({email:e,emailVerified:true})}catch(conflict){if(conflict.code==='auth/email-already-exists')account=await admin.auth().getUserByEmail(e);else throw conflict;}
+  }
+  if(account.disabled)fail('permission-denied','This account has been disabled.');
+  if(!account.emailVerified)await admin.auth().updateUser(account.uid,{emailVerified:true});
+  return {token:await admin.auth().createCustomToken(account.uid)};
+ } catch(err){return otpServiceFailure('verifyOtp',err);}
 });
 
 exports.createProfile=onCall(base,async r=>{
@@ -123,6 +180,7 @@ async function activateFriends(a,b){
   [path('userChats',b,id)]:{chatId:id,kind:'direct',peerUid:a,title:pa.name,lastText:'Say hello 👋',updatedAt:now},
   [path('requests',a,b)]:null,[path('requests',b,a)]:null
  });
+ await Promise.all([syncStoryAccess(a),syncStoryAccess(b)]);
  return id;
 }
 exports.friendRequest=onCall(base,async r=>{
@@ -144,7 +202,8 @@ exports.removeFriend=onCall(base,async r=>{
  const a=loggedIn(r),b=uidFrom(r),friend=(await db.ref(path('friends',a,b)).get()).val();
  if(!friend)return {ok:true};
  const id=friend.chatId;
- // Remove storage authorization mirror before revoking RTDB membership.
+ // Revoke status and chat media permissions before removing direct memberships.
+ await revokeStoryAccess(a,b);
  await fdb.doc(`chatMembers/${id}`).set({members:[]});
  await db.ref().update({[path('friends',a,b)]:null,[path('friends',b,a)]:null,[path('members',id,a)]:null,[path('members',id,b)]:null,[path('userChats',a,id)]:null,[path('userChats',b,id)]:null,[path('calls',id)]:null});
  return {ok:true};
@@ -154,7 +213,7 @@ exports.blockUser=onCall(base,async r=>{
  await db.ref(path('blocked',a,b)).set(blocked?Date.now():null);
  if(blocked){
   const direct=(await db.ref(path('friends',a,b)).get()).val();
-  if(direct){const id=direct.chatId;await fdb.doc(`chatMembers/${id}`).set({members:[]});await db.ref().update({[path('friends',a,b)]:null,[path('friends',b,a)]:null,[path('members',id,a)]:null,[path('members',id,b)]:null,[path('userChats',a,id)]:null,[path('userChats',b,id)]:null});}
+  if(direct){await revokeStoryAccess(a,b);const id=direct.chatId;await fdb.doc(`chatMembers/${id}`).set({members:[]});await db.ref().update({[path('friends',a,b)]:null,[path('friends',b,a)]:null,[path('members',id,a)]:null,[path('members',id,b)]:null,[path('userChats',a,id)]:null,[path('userChats',b,id)]:null});}
   await db.ref().update({[path('requests',a,b)]:null,[path('requests',b,a)]:null});
  }
  return {ok:true};
@@ -164,6 +223,52 @@ exports.reportUser=onCall(base,async r=>{
  if(reason.length<10)fail('invalid-argument','Please add at least 10 characters explaining the report.');
  await rateLimit('report-limits','report',a,5,86400000);
  await db.ref(path('reports')).push({by:a,about:b,reason,at:Date.now()});return {ok:true};
+});
+
+
+// Disappearing 24h friends-only Status updates. RTDB rules forbid client writes;
+// uploaded files are authorized through Firestore statusAccess mirrors.
+exports.createStatus=onCall(base,async r=>{
+ const me=loggedIn(r);await requireProfile(me);
+ await rateLimit('statuses','post',me,25,86400000);
+ let item;
+ try{item=statusModel.validateStatus(r.data,me);}catch(err){fail('invalid-argument',err.message);}
+ if(item.path){
+  let info;
+  try{[info]=await admin.storage().bucket().file(item.path).getMetadata();}catch{fail('not-found','Upload the media before posting a status.');}
+  if(Number(info.size)!==item.size||String(info.contentType)!==item.mime){
+   fail('invalid-argument','The status media does not match the uploaded file.');
+  }
+ }
+ await syncStoryAccess(me);
+ const key=db.ref(path('stories',me)).push().key;
+ await db.ref(path('stories',me,key)).set(item);
+ return {statusId:key,expiresAt:item.expiresAt};
+});
+exports.viewStatus=onCall(base,async r=>{
+ const me=loggedIn(r),owner=String(r.data?.owner||''),statusId=String(r.data?.statusId||'');
+ if(!v.isUid(owner)||!/^[\w-]{8,128}$/.test(statusId))fail('invalid-argument','Invalid status.');
+ if(owner===me)return {ok:true};
+ const friends=(await db.ref(path('friends',owner,me)).get()).exists();
+ if(!friends||await isBlocked(owner,me))fail('permission-denied','You cannot view this status.');
+ const item=(await db.ref(path('stories',owner,statusId)).get()).val();
+ if(!item||item.expiresAt<Date.now())fail('not-found','Status has expired.');
+ await db.ref(path('statusViews',owner,statusId,me)).set(Date.now());
+ return {ok:true};
+});
+exports.deleteStatus=onCall(base,async r=>{
+ const owner=loggedIn(r),statusId=String(r.data?.statusId||'');
+ if(!/^[\w-]{8,128}$/.test(statusId))fail('invalid-argument','Invalid status.');
+ const target=db.ref(path('stories',owner,statusId));
+ const item=(await target.get()).val();
+ if(!item)return {ok:true};
+ await target.remove();
+ await db.ref(path('statusViews',owner,statusId)).remove();
+ if(item.path?.startsWith(`stories/${owner}/`)){
+  try{await admin.storage().bucket().file(item.path).delete({ignoreNotFound:true})}
+  catch(err){console.warn('Status media cleanup:',err?.message)}
+ }
+ return {ok:true};
 });
 
 exports.createGroup=onCall(base,async r=>{

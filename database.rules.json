@@ -100,6 +100,18 @@
     },
     "reports": {
       ".read": false
+    },
+    "stories": {
+      "$owner": {
+        ".read": "auth != null && (auth.uid === $owner || (root.child('friends').child($owner).child(auth.uid).exists() && !root.child('blocked').child($owner).child(auth.uid).exists() && !root.child('blocked').child(auth.uid).child($owner).exists()))",
+        ".write": false
+      }
+    },
+    "statusViews": {
+      "$owner": {
+        ".read": "auth != null && auth.uid === $owner",
+        ".write": false
+      }
     }
   }
 }

@@ -48,12 +48,12 @@ firebase functions:secrets:set RESEND_FROM
 When prompted, provide:
 
 - `OTP_SECRET`: long cryptographically random string; generate using PowerShell e.g. `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and paste output into the **secret prompt**, not into source files.
-- `RESEND_API_KEY`: a **Send emails** API key from https://resend.com/api-keys. Enter it only in the Firebase secret prompt.
-- `RESEND_FROM`: a sender identity on a **verified** domain, such as `Crodyto Chats <noreply@crodyto.in>` (only after verifying that domain).
+- `RESEND_API_KEY`: Resend API key with permission to send emails. Provide it only in the Firebase secret prompt; never paste it into public source code.
+- `RESEND_FROM`: a sender identity on a domain you own and have verified in Resend (not a GitHub Pages subdomain).
 
-**Resend setup:** Create a Resend account and verify a domain you own in https://resend.com/domains. Add the exact DNS records Resend gives you, including SPF/DKIM, and check that verification is complete. The onboarding sender can only be used for limited test sending, not arbitrary production recipients. No SMTP credentials or Gmail app password are needed. Never commit the Resend API key or `OTP_SECRET` to GitHub.
+**Important:** Resend does not deliver production emails to arbitrary recipients without a verified sender domain. For now, use Firebase Authentication Google sign-in or email sign-in link instead. Neither requires choosing or buying a custom site domain. The Firebase link is *not* a six-digit code.
 
-The backend: sends 6-digit codes, expires them after 5 minutes, limits repeated requests, permits 5 guesses per code, hashes codes with HMAC, marks a successful code as used, and returns a Firebase custom sign-in token. App Check and spam monitoring should supplement these controls; they are **not** proof against all abuse.
+Do not post Resend API credentials, OTP_SECRET, private keys or personal verification codes in GitHub or chat.
 
 ## 4. Deploy Cloud Functions (only)
 
@@ -106,19 +106,9 @@ Optionally configure backend `PUBLIC_APP_URL=https://your-https-site.example/` s
 
 ## Operational safety
 
-- Schedule backups and monitor Functions/RTDB/Storage usage, authentication abuse and Resend delivery complaints.
+- Schedule backups and monitor Functions/RTDB/Storage usage, authentication abuse and email delivery complaints.
 - `reports` contains user-submitted complaints, but this bundle has no moderation dashboard. Establish a private admin-only workflow.
 - Email addresses, usernames, messages and uploaded files are personal data; publish an appropriate privacy policy and retention process before a public launch.
 
-## 8. Check the live OTP endpoint without sending an email
-
-Run `npm run diagnose:otp` after installing Node dependencies. This calls `requestOtp` with an intentionally invalid email (so no OTP is sent) and checks whether Firebase Cloud Functions responds with the expected validation error. It cannot verify Resend itself, the Firebase runtime secrets, or real inbox delivery. The GitHub **Quality checks** workflow also runs this as a non-blocking diagnostic.
-
-A deployed frontend does **not** deploy this function. To activate passwordless email OTP, configure `OTP_SECRET`, `RESEND_API_KEY` and `RESEND_FROM` in **Firebase Secret Manager** using the commands above, then run:
-
-```powershell
-firebase deploy --only functions:requestOtp,functions:verifyOtp --project crodytolaunchingsoon
-firebase functions:log --only requestOtp --project crodytolaunchingsoon
-```
-
-Use a **verified Resend sender domain**. A Resend integration connected to ChatGPT or your browser does not automatically configure Firebase Functions secrets. If Firebase backend deployment is not accessible through this chat, run these commands locally while authenticated to your own Firebase project. Do not paste API keys into the chat or repository.
+## Alternative login without a mail-sending domain
+For domain-free sign-in, enable Firebase Authentication Google provider or Email-link provider and add `dipam03.github.io` as an authorized domain. This does not send 6-digit numeric OTP codes, but can sign users in with their real Google account or Firebase-hosted login link. The Firebase backend and RTDB/Storage rules remain required for actual chat features. Do not deploy rules into a shared project before backing up its existing rules.

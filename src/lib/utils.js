@@ -13,6 +13,23 @@ export const normalizeUsername = name => String(name??'').trim().toLowerCase();
 export const validUsername = name => /^[a-z0-9_]{3,24}$/.test(normalizeUsername(name));
 export const parseError = err => {
  const code=String(err?.code||'');
- const messages={'functions/unauthenticated':'Please sign in again.','functions/resource-exhausted':'Too many attempts. Try again later.','functions/permission-denied':'Action not allowed or verification failed.','functions/already-exists':'Already exists.','functions/internal':'The OTP backend returned an error. Check that Cloud Functions and Resend secrets are deployed.','functions/not-found':'Login backend is not deployed yet.','functions/unavailable':'Email delivery is unavailable. Please try again or contact support.','functions/failed-precondition':'Email OTP is not configured yet. Contact support.','storage/unauthorized':'You do not have permission for this file.','auth/network-request-failed':'Connection lost. Check your internet.'};
+ const messages={
+  'functions/unauthenticated':'Please sign in again.',
+ 'auth/unauthorized-domain':'Add dipam03.github.io in Firebase Authentication → Settings → Authorized domains.',
+ 'auth/operation-not-allowed':'Enable the selected sign-in provider in Firebase Authentication.',
+ 'auth/popup-blocked':'Allow login pop-ups for this website and retry.',
+ 'auth/invalid-action-code':'This sign-in link expired or was already used. Request a fresh link.',
+  'functions/resource-exhausted':'Too many requests. Try again later.',
+  'functions/permission-denied':'Action not allowed or verification failed.',
+  'functions/already-exists':'Already exists.',
+  'functions/internal':'The Firebase backend failed. Check Cloud Functions deployment and logs; GitHub Pages alone does not run the backend.',
+  'functions/not-found':'The login service is not deployed in the selected Firebase region.',
+  'functions/unavailable':'The email login service is temporarily unavailable. Try again later.',
+  'functions/deadline-exceeded':'The email service took too long to respond. Try again.',
+  'functions/failed-precondition': String(err?.message||'Email login is not configured yet.').slice(0,180),
+  'storage/unauthorized':'You do not have permission for this file.',
+  'auth/network-request-failed':'Connection lost. Check your internet.',
+  'auth/invalid-custom-token':'The verification session is invalid. Request another code.'
+ };
  return messages[code]||String(err?.message||err||'Something went wrong').replace(/^FirebaseError: /,'').slice(0,220);
 };

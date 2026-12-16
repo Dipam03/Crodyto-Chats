@@ -1,5 +1,5 @@
 import {initializeApp} from 'firebase/app';
-import {getAuth,onAuthStateChanged,signInWithCustomToken,signOut} from 'firebase/auth';
+import {getAuth,onAuthStateChanged,signInWithCustomToken,signOut,GoogleAuthProvider,signInWithPopup,sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink} from 'firebase/auth';
 import {getDatabase,ref,onValue,get,set,onDisconnect,serverTimestamp,query,limitToLast} from 'firebase/database';
 import {getFunctions,httpsCallable} from 'firebase/functions';
 import {getStorage,ref as fileRef,uploadBytesResumable,getDownloadURL} from 'firebase/storage';
@@ -19,6 +19,16 @@ export async function createService(){
  if(import.meta.env.VITE_RECAPTCHA_SITE_KEY){const {initializeAppCheck,ReCaptchaV3Provider}=await import('firebase/app-check');initializeAppCheck(app,{provider:new ReCaptchaV3Provider(import.meta.env.VITE_RECAPTCHA_SITE_KEY),isTokenAutoRefreshEnabled:true});}
  const auth=getAuth(app),db=getDatabase(app),storage=getStorage(app);
  const functions=getFunctions(app,'asia-southeast1');
+ // Firebase-hosted email links and Google login require no private sending domain.
+ // Providers and dipam03.github.io must be enabled in Firebase Authentication settings.
+ if(isSignInWithEmailLink(auth,window.location.href)){
+  const savedEmail=localStorage.getItem('crodyto-email-link-pending');
+  const email=savedEmail||window.prompt('Confirm the email address that received this sign-in link:');
+  if(email){
+   try{await signInWithEmailLink(auth,email,window.location.href);localStorage.removeItem('crodyto-email-link-pending');history.replaceState({},'',window.location.pathname);}
+   catch(error){console.error('Email-link sign-in failed:',error.code||error.message);}
+  }
+ }
  const call=(name,data={})=>httpsCallable(functions,name,{timeout:60000})(data).then(r=>r.data);
  const watch=(at,cb)=>onValue(ref(db,at),snap=>cb(snap.val()||{}),err=>cb(null,err));
  let pushToken='';
@@ -26,6 +36,14 @@ export async function createService(){
   kind:'firebase',
   authChanged:cb=>onAuthStateChanged(auth,cb),
   requestOtp:email=>call('requestOtp',{email}),
+  signInGoogle:()=>signInWithPopup(auth,new GoogleAuthProvider()),
+  sendEmailLink:async email=>{
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Enter a valid email address.');
+   const url=new URL(window.location.href);url.search='';url.hash='';
+   await sendSignInLinkToEmail(auth,email,{url:url.toString(),handleCodeInApp:true});
+   localStorage.setItem('crodyto-email-link-pending',email);
+   return {ok:true};
+  },
   verifyOtp:async(email,code)=>{const r=await call('verifyOtp',{email,code});await signInWithCustomToken(auth,r.token);},
   signOut:async()=>{try{if(pushToken)await call('unregisterPushToken',{token:pushToken})}catch{}await signOut(auth);},
   getProfile:async()=>{const current=auth.currentUser;if(!current)return null;return (await get(ref(db,`profiles/${current.uid}`))).val();},
@@ -52,6 +70,19 @@ export async function createService(){
    if(!auth.currentUser)return Promise.resolve();
    const r=ref(db,`typing/${chatId}/${auth.currentUser.uid}`);
    if(active){onDisconnect(r).remove().catch(()=>{});return set(r,serverTimestamp());}return set(r,null);
+  },
+  createStatus:data=>call('createStatus',data),
+  viewStatus:(owner,statusId)=>call('viewStatus',{owner,statusId}),
+  deleteStatus:statusId=>call('deleteStatus',{statusId}),
+  watchStatuses:(owner,cb)=>watch(`stories/${owner}`,cb),
+  watchStatusViews:cb=>watch(`statusViews/${auth.currentUser.uid}`,cb),
+  uploadStatus:async(file,onProgress=()=>{})=>{
+   if(!file||!['image','video'].includes(fileType(file.type))||!isAllowedMedia(file))throw Error('Choose an image or video up to 25 MB.');
+   const uid=auth.currentUser?.uid;if(!uid)throw Error('Sign in again.');
+   const path=`stories/${uid}/${crypto.randomUUID().replaceAll('-','')}`;
+   const task=uploadBytesResumable(fileRef(storage,path),file,{contentType:file.type});
+   await new Promise((resolve,reject)=>task.on('state_changed',s=>onProgress(Math.round(s.bytesTransferred/s.totalBytes*100)),reject,resolve));
+   return {type:fileType(file.type),path,mime:file.type,size:file.size};
   },
   watchInbox:cb=>watch(`userChats/${auth.currentUser.uid}`,cb),
   watchFriends:cb=>watch(`friends/${auth.currentUser.uid}`,cb),

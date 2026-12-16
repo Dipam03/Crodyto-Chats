@@ -20,6 +20,8 @@ export async function createService(){
   g1:[{id:'g1a',sender:'nina',type:'text',text:'Sent the final assets 🎨',at:now-2*3600000}],
   c3:[{id:'n1',sender:'me',type:'text',text:'See you soon!',at:now-30*3600000}]
  };
+ const stories={me:{},maya:{s1:{type:'text',text:'A little creativity every day ✨',at:now-540000,expiresAt:now+85000000}},arjun:{s2:{type:'text',text:'New beginnings. Keep building! 🚀',at:now-2600000,expiresAt:now+83000000}},nina:{}};
+ const statusViews={};
  const friends={maya:{chatId:'c1'},arjun:{chatId:'c2'},nina:{chatId:'c3'}};
  const requests={tara:{uid:'tara',name:'Tara Das',username:'taradas',at:now-30*60000}};
  const blocked={};const urls={};const recipients={};
@@ -55,6 +57,12 @@ export async function createService(){
   editMessage:(chatId,id,text)=>promise(()=>{const m=messages[chatId].find(m=>m.id===id);if(m){m.text=text;m.editedAt=Date.now();notify('messages:'+chatId)}}),
   deleteMessage:(chatId,id)=>promise(()=>{const m=messages[chatId].find(m=>m.id===id);if(m){m.type='deleted';delete m.text;delete m.path;notify('messages:'+chatId)}}),
   reactToMessage:(chatId,id,emoji)=>promise(()=>{const m=messages[chatId].find(m=>m.id===id);if(m){m.reactions??={};const key=encodeURIComponent(emoji);m.reactions[key]??={};if(m.reactions[key].me)delete m.reactions[key].me;else m.reactions[key].me=true;notify('messages:'+chatId)}}),
+  createStatus:data=>promise(()=>{const id='s'+Date.now()+Math.random().toString(36).slice(2);stories.me[id]={...data,at:Date.now(),expiresAt:Date.now()+86400000};notify('stories:me');return {statusId:id}}),
+  viewStatus:(owner,id)=>promise(()=>{(statusViews[id]??={}).me=Date.now();notify('status-views');return {ok:true}}),
+  deleteStatus:id=>promise(()=>{delete stories.me[id];notify('stories:me');return {ok:true}}),
+  watchStatuses:(uid,cb)=>watch('stories:'+uid,cb,()=>({...stories[uid]})),
+  watchStatusViews:cb=>watch('status-views',cb,()=>({...statusViews})),
+  uploadStatus:(file,onProgress)=>promise(()=>{const path=`demo/status/${Date.now()}`;urls[path]=URL.createObjectURL(file);onProgress(100);return {type:file.type.split('/')[0],path,mime:file.type,size:file.size}}),
   markRead:()=>Promise.resolve(),setTyping:()=>Promise.resolve(),
   watchInbox:cb=>watch('inbox',cb,readers.inbox),
   watchFriends:cb=>watch('friends',cb,readers.friends),
