@@ -19,9 +19,15 @@ with sync_playwright() as p:
    expect(page.locator('.app-shell')).to_be_visible(timeout=12000)
    dims=page.evaluate('() => ({page:document.documentElement.scrollWidth,viewport:innerWidth})')
    assert dims['page']<=dims['viewport']+1,f'Horizontal page overflow at {width}: {dims}'
+   nav=page.locator('.mobile-nav' if width<560 else '.rail-nav')
+   assert nav.locator('.rail-item').count()==3, 'Primary nav should have Home, Status and Calls only'
+   page.locator('[data-action="account-menu"]:visible').first.click()
+   expect(page.locator('[data-tab="friends"]:visible').first).to_be_visible()
    page.locator('[data-tab="friends"]:visible').first.click()
    expect(page.get_by_text('PEOPLE YOU MAY KNOW')).to_be_visible(timeout=6000)
-   page.locator('[data-tab="chats"]:visible').first.click()
+   nav.locator('[data-tab="calls"]').click()
+   expect(page.locator('#sidebar-title')).to_have_text('Calls')
+   nav.locator('[data-tab="chats"]').click()
    page.locator('[data-action="open-chat"]:visible').first.click()
    expect(page.locator('#message-input')).to_be_visible(timeout=8000)
    page.locator('#media-file').set_input_files(str(IMG))
@@ -37,7 +43,7 @@ with sync_playwright() as p:
    page.go_back(wait_until='domcontentloaded')
    expect(page.locator('.image-viewer-dialog')).to_have_count(0,timeout=4000)
    assert not errors,f'Uncaught JS error at {width}: {errors}'
-   print('PASS UX',width,'no horizontal overflow, friend suggestions, photo viewer and back')
+   print('PASS UX',width,'no horizontal overflow, three-tab navigation, friend suggestions, photo viewer and back')
    context.close()
  finally:
   browser.close()
