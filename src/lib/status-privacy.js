@@ -1,8 +1,11 @@
 export const STATUS_AUDIENCES=['friends','close','selected'];
 export function normalizeStatusPrivacy(value={}){
+ // An unset Realtime Database node returns null, not undefined. New users
+ // must still be able to open Status or post to their existing friends.
+ const settings=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
  const clean=list=>[...new Set((Array.isArray(list)?list:[]).filter(v=>typeof v==='string'&&v.length>0&&v.length<=160))].slice(0,100);
- return {audience:STATUS_AUDIENCES.includes(value.audience)?value.audience:'friends',
-  closeFriends:clean(value.closeFriends),selectedFriends:clean(value.selectedFriends)};
+ return {audience:STATUS_AUDIENCES.includes(settings.audience)?settings.audience:'friends',
+  closeFriends:clean(settings.closeFriends),selectedFriends:clean(settings.selectedFriends)};
 }
 export function statusAudience(friends,raw={}){
  const privacy=normalizeStatusPrivacy(raw),existing=new Set(Array.isArray(friends)?friends:[]);
