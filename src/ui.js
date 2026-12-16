@@ -472,12 +472,33 @@ export function createUI(root,api,{demo=false}={}){
    inner=`<div class="dialog-icon">${ico('image',24)}</div><h2>Shared photos & videos</h2><p>${media.length} recent attachment${media.length===1?'':'s'} from this conversation.</p><div class="line-chat-gallery">${media.map(item=>`<div class="line-gallery-item">${renderAttachment(item)}<small>${e(item.fileName||item.type)} · ${e(timeAgo(item.at))}</small></div>`).join('')||'<p>No photos or videos in the recent messages.</p>'}</div><button type="button" class="btn soft full" data-action="close-modal">Back to chat</button>`;
   }
   if(kind==='status-comments'){
-   const owner=payload.owner,id=payload.statusId;
+   const owner=payload.owner,id=payload.statusId,own=owner===S.me.uid;
    const engagement=S.statusEngagement[owner+':'+id]||{likes:[],comments:[]};
-   inner=`<div class="dialog-icon">${ico('chat',24)}</div><h2>Status comments</h2><p>Comments are visible to this status's audience.</p>
-    <div class="status-comments-list">${engagement.comments.length?engagement.comments.map(c=>`<div class="status-comment"><b>${e(S.profiles[c.author]?.name||'Friend')}</b><p>${e(c.text)}</p><small>${timeAgo(c.at)}</small></div>`).join(''):'<p class="status-comments-empty">No comments yet. Be the first!</p>'}</div>
-    <form class="stack-form" data-form="status-comment"><label for="status-comment-text">Comment</label><textarea id="status-comment-text" name="text" rows="2" maxlength="350" required placeholder="Write a comment…"></textarea><button type="submit" class="btn primary full">Post comment</button></form>
+   inner=`<div class="dialog-icon">${ico('chat',24)}</div>
+    <h2>${own?'Replies to my status':'Reply privately to '+e(S.profiles[owner]?.name||'this friend')}</h2>
+    <p>${own?'Only you can see these replies. Friend replies also arrive in your normal chat.':'Your reply goes to this friend’s normal chat. Other status viewers cannot read it.'}</p>
+    ${own?`<div class="status-comments-list">${engagement.comments.length?engagement.comments.map(c=>`<div class="status-comment"><b>${e(S.profiles[c.author]?.name||'Friend')}</b><p>${e(c.text)}</p><small>${timeAgo(c.at)}</small>${c.chatId?button('Open chat','open-status-reply-chat','soft',`data-id="${e(c.chatId)}"`):''}</div>`).join(''):'<p class="status-comments-empty">No replies yet.</p>'}</div>`:''}
+    <form class="stack-form" data-form="status-comment"><label for="status-comment-text">${own?'Add a comment':'Private reply'}</label><textarea id="status-comment-text" name="text" rows="2" maxlength="350" required placeholder="Write a reply…"></textarea><button type="submit" class="btn primary full">${own?'Post comment':'Send to chat'}</button></form>
     <button type="button" class="btn soft full" data-action="return-status" data-owner="${e(owner)}">Back to status</button>`;
+  }
+  if(kind==='status-likes'){
+   const owner=payload.owner,id=payload.statusId,likes=S.statusEngagement[owner+':'+id]?.likes||[];
+   inner=`<div class="dialog-icon">${ico('heart',24)}</div><h2>Who liked my status</h2>
+    <p>Only the status owner can see this list.</p>
+    <div class="status-comments-list">${likes.length?likes.map(person=>`<div class="status-viewer">${avatar(S.profiles[person.uid]?.name||'Friend',{path:S.profiles[person.uid]?.avatarPath})}<span><b>${e(S.profiles[person.uid]?.name||'Friend')}</b><small>${timeAgo(person.at)}</small></span></div>`).join(''):'<p class="status-comments-empty">No likes yet.</p>'}</div>
+    <button type="button" class="btn soft full" data-action="return-status" data-owner="${e(owner)}">Back to status</button>`;
+  }
+  if(kind==='status-activity'){
+   const own=liveStatusItems(S.me.uid).slice(-30).reverse();
+   inner=`<div class="dialog-icon">${ico('heart',24)}</div><h2>My Status activity</h2>
+    <p>See likes and replies to your posts. Private replies also appear in Chats.</p>
+    <div class="status-activity-list">${own.map(item=>{
+     const engagement=S.statusEngagement[S.me.uid+':'+item.id]||{likes:[],comments:[]};
+     return `<section class="status-activity-item"><strong>${e(item.text?.slice(0,100)||('Shared '+item.type))}</strong><small>${timeAgo(item.at)} · ${engagement.likes.length} likes · ${engagement.comments.length} replies</small>
+      ${engagement.likes.map(person=>`<div class="status-activity-entry">${ico('heart',16)} <b>${e(S.profiles[person.uid]?.name||'Friend')}</b> liked this status</div>`).join('')}
+      ${engagement.comments.map(c=>`<div class="status-activity-entry">${ico('chat',16)} <b>${e(S.profiles[c.author]?.name||'Friend')}</b>: ${e(c.text)} ${c.chatId?button('Open chat','open-status-reply-chat','soft',`data-id="${e(c.chatId)}"`):''}</div>`).join('')}
+     </section>`;
+    }).join('')||'<p class="status-comments-empty">Post a status to see likes and replies here.</p>'}</div>`;
   }
   if(kind==='status-viewers'){
    const viewers=Object.entries(S.statusViews[payload.statusId]||{});
@@ -529,7 +550,8 @@ export function createUI(root,api,{demo=false}={}){
    const uid=payload.uid,own=uid===S.me.uid,profile=S.profiles[uid]||(own?S.profile:{}),items=liveStatusItems(uid);
    inner=`<div class="status-viewer-title">${avatar(profile.name||'Friend',{path:profile.avatarPath})}<div><h2>${e(own?'My status':profile.name||'Friend')}</h2><p>Visible for 24 hours · ${items.length} update${items.length===1?'':'s'}</p></div></div><div class="status-cards">${items.map(item=>`<article class="status-card"><div class="status-card-head"><small>${e(timeAgo(item.at))}</small>${own?button(`${ico('trash',16)} Delete`,'delete-status','quiet',`data-id="${e(item.id)}"`):''}</div>${item.path?`<div class="attachment status-attachment">${item.type==='video'?`<video data-media-path="${e(item.path)}" controls preload="metadata" playsinline></video><button type="button" class="attachment-expand" data-action="view-media" data-media-type="video" data-path="${e(item.path)}" data-name="Status video" aria-label="Open status video fullscreen">${ico('video',16)} Full screen</button>`:`<button type="button" class="media-preview-btn" data-action="view-media" data-path="${e(item.path)}" data-name="Status photo" aria-label="View status image fullscreen"><img data-media-path="${e(item.path)}" alt="Status photo" loading="lazy"></button>`}</div>`:''}${item.text?`<p class="status-card-text">${e(item.text).replace(/\n/g,'<br>')}</p>`:''}<div class="status-social" data-owner="${e(uid)}" data-id="${e(item.id)}">
    <button type="button" data-action="status-like" data-owner="${e(uid)}" data-id="${e(item.id)}" aria-label="Like status">${ico('heart',18)} <span>Like</span></button>
-   <button type="button" data-action="status-comments" data-owner="${e(uid)}" data-id="${e(item.id)}">${ico('chat',18)} Comment</button>
+   <button type="button" data-action="status-comments" data-owner="${e(uid)}" data-id="${e(item.id)}">${ico('chat',18)} ${own?'Replies':'Reply privately'}</button>
+   ${own?button(`${ico('heart',17)} Who liked`,'status-likes','soft',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
    ${!own&&item.allowReshare===true&&item.audience==='friends'?button(`${ico('share',17)} Reshare`,'status-reshare','quiet',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
    ${own?button(`${ico('eye',17)} ${Object.keys(S.statusViews[item.id]||{}).length} seen`,'status-viewers','quiet',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
    </div><div class="status-social-count" data-owner="${e(uid)}" data-id="${e(item.id)}">Likes and comments</div></article>`).join('')||'<div class="empty-chat"><h3>No active status</h3><p>Post a status to share an update with friends.</p></div>'}</div>${own?button(`${ico('plus',17)} Add another status`,'create-status','soft'):''}`;
