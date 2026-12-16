@@ -153,7 +153,7 @@
         ".read": "auth != null && root.child('members').child($chat).child(auth.uid).val() === true",
         "$call": {
           ".write": "auth != null && !data.exists() && root.child('members').child($chat).child(auth.uid).val() === true && newData.child('caller').val() === auth.uid && root.child('members').child($chat).child(newData.child('callee').val()).val() === true && newData.child('status').val() === 'ringing' && root.child('chats').child($chat).child('kind').val() === 'direct'",
-          ".validate": "newData.hasChildren(['caller','callee','chatId','offer','status','type','at']) && newData.child('chatId').val() === $chat && newData.child('offer').isString() && newData.child('offer').val().length <= 30000 && newData.child('caller').val() !== newData.child('callee').val()",
+          ".validate": "newData.hasChildren(['caller','callee','chatId','offer','status','type','at']) && newData.child('chatId').val() === $chat && newData.child('offer').isString() && newData.child('offer').val().length <= 30000 && newData.child('caller').val() !== newData.child('callee').val() && (newData.child('type').val() === 'audio' || newData.child('type').val() === 'video') && newData.child('at').isNumber() && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > newData.child('at').val() && newData.child('expiresAt').val() <= newData.child('at').val() + 120000",
           "deliveredAt": {
             ".write": "auth != null && root.child('calls').child($chat).child($call).child('callee').val() === auth.uid && root.child('calls').child($chat).child($call).child('status').val() === 'ringing'",
             ".validate": "newData.isNumber()"
@@ -189,7 +189,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$call": {
-          ".write": "auth != null && ((newData.exists() && newData.child('caller').val() === auth.uid && newData.child('callee').val() === $uid && root.child('members').child(newData.child('chatId').val()).child(auth.uid).val() === true && root.child('members').child(newData.child('chatId').val()).child($uid).val() === true) || (!newData.exists() && (auth.uid === $uid || root.child('calls').child(data.child('chatId').val()).child($call).child('caller').val() === auth.uid)))",
+          ".write": "auth != null && ((newData.exists() && !data.exists() && newData.child('caller').val() === auth.uid && newData.child('callee').val() === $uid && root.child('calls').child(newData.child('chatId').val()).child($call).child('caller').val() === auth.uid && root.child('calls').child(newData.child('chatId').val()).child($call).child('callee').val() === $uid && root.child('calls').child(newData.child('chatId').val()).child($call).child('type').val() === newData.child('type').val() && root.child('calls').child(newData.child('chatId').val()).child($call).child('status').val() === 'ringing' && root.child('calls').child(newData.child('chatId').val()).child($call).child('expiresAt').val() === newData.child('expiresAt').val() && newData.child('callee').val() === $uid && root.child('members').child(newData.child('chatId').val()).child(auth.uid).val() === true && root.child('members').child(newData.child('chatId').val()).child($uid).val() === true) || (!newData.exists() && (auth.uid === $uid || root.child('calls').child(data.child('chatId').val()).child($call).child('caller').val() === auth.uid)))",
           ".validate": "newData.hasChildren(['chatId','callId','caller','callee','type','status']) && newData.child('callId').val() === $call"
         }
       }
