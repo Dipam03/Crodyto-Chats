@@ -29,8 +29,10 @@ test('status view privacy, 24-hour expiry and timestamp conversion',()=>{
  assert.equal(mediaAllowed(active,'bob',10001),false);
  assert.equal(toMs({seconds:1,nanoseconds:500000000}),1500);
 });
-test('Spark client uses Firestore, Firebase email/password login and no paid provider',()=>{
+test('legacy Firestore adapter remains archived without being imported by the live app',()=>{
  const src=fs.readFileSync(new URL('../src/services/firebase.js',import.meta.url),'utf8');
+ const main=fs.readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ assert.match(main,/services\/realtime\.js/);
  const rules=fs.readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');
  assert.match(src,/signInWithEmailAndPassword/);assert.match(src,/startVerifiedSignup/);assert.doesNotMatch(src,/createUserWithEmailAndPassword/);
  assert.match(src,/(getFirestore|initializeFirestore)/);assert.doesNotMatch(src,/httpsCallable|initializeAppCheck|getStorage\(/);
