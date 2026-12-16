@@ -38,6 +38,7 @@ export async function createService(){
  const sleep=()=>new Promise(r=>setTimeout(r,150));
  const service={
   kind:'demo',
+  diagnoseConnection:async()=>({demo:true,healthy:false,steps:[{name:'Preview mode',ok:true,reason:'This preview does not connect to Firebase.'}]}),
   authChanged:cb=>{authCallback=cb;queueMicrotask(()=>cb(current));return()=>{authCallback=null}},
   requestOtp:async()=>{await sleep();return {ok:true,expiresIn:300}},
   verifyOtp:async(_email,code)=>{if(code!=='123456')throw Error('Preview OTP is 123456.');current={uid:'me',email:'demo@crodyto.test'};authCallback?.(current);},
