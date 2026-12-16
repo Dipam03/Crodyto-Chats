@@ -38,3 +38,6 @@ jobs:
 
       - name: Verify responsive layouts and media viewer navigation
         run: python tools/ux_smoke.py
+
+      - name: Test status privacy, profile menu and social interactions on phones/desktop
+        run: python tools/status_social_smoke.py
