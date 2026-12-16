@@ -4,6 +4,7 @@ import './status-social.css';
 import './line-inspired.css';
 import './chat-extras.css';
 import './mobile-composer.css';
+import './desktop-fullscreen.css';
 import {createUI} from './ui.js';
 // Keep the chat composer visible above the mobile virtual keyboard.
 function syncMobileViewport(){
