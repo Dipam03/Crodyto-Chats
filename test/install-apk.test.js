@@ -10,3 +10,9 @@ test('Install app downloads the existing Android APK rather than offering a PWA 
  assert.match(ui, /if\(kind==='install'\).*window\.location\.assign\(download\)/);
  assert.doesNotMatch(ui, /data-action="apk"/);
 });
+
+test('Native Android APK hides Install app while website retains the APK link',()=>{
+ assert.match(ui,/import \{Capacitor\} from '@capacitor\/core'/);
+ assert.match(ui,/!Capacitor\.isNativePlatform\(\)\?\x60<button class="settings-row" data-action="install"/);
+ assert.match(ui,/if\(kind==='install'\)\{if\(Capacitor\.isNativePlatform\(\)\)return;/);
+});
