@@ -95,3 +95,13 @@ The **public** Firebase web app config is in `src/services/firebase.js` and poin
 **Security:** Do not commit Resend API keys, Firebase service account keys, personal verification codes, or downloaded admin JSON into GitHub. Configure DNS SPF/DKIM/DMARC with your email provider before sending production OTPs. Set allowed domains, App Check, limits and billing alerts as appropriate.
 
 **License / ownership:** Project source delivered for your use; no third-party app branding or copyrighted WeChat/WhatsApp assets are included. Validate user-facing business terms, data-processing disclosures and production compliance before launch.
+
+## One-command Windows setup for live email OTP
+
+The website deployment does **not** deploy Firebase Functions or store your Resend API key. To activate passwordless email OTP, use the interactive helper in the latest GitHub checkout:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\setup-live-otp.ps1
+```
+
+Confirm Firebase project `crodytolaunchingsoon`, choose whether to set the three private secrets, and sign into the Firebase CLI. The script deploys **only** `requestOtp` and `verifyOtp`, so it does not overwrite Realtime Database, Storage, or Firestore rules. It also checks the deployed callable using an intentionally invalid email without sending an OTP. A Resend **verified sending domain** and a real-inbox test are still necessary. Keep secret values out of GitHub and chat. See [Firebase setup](docs/FIREBASE-SETUP.md).
