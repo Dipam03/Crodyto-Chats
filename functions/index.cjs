@@ -1,7 +1,7 @@
 const {onCall,HttpsError}=require('firebase-functions/v2/https');
 const {defineSecret}=require('firebase-functions/params');
 const admin=require('firebase-admin');
-const nodemailer=require('nodemailer');
+const {sendOtpEmail}=require('./lib/email.cjs');
 const crypto=require('node:crypto');
 const v=require('./lib/validate.cjs');
 
@@ -9,8 +9,8 @@ admin.initializeApp({databaseURL:'https://crodytolaunchingsoon-default-rtdb.asia
 const db=admin.database();
 const fdb=admin.firestore();
 const OTP_SECRET=defineSecret('OTP_SECRET');
-const SMTP_URL=defineSecret('SMTP_URL');
-const SMTP_FROM=defineSecret('SMTP_FROM');
+const RESEND_API_KEY=defineSecret('RESEND_API_KEY');
+const RESEND_FROM=defineSecret('RESEND_FROM');
 const base={region:'asia-southeast1',memory:'256MiB',maxInstances:20,enforceAppCheck:process.env.ENFORCE_APP_CHECK==='true'};
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 const loggedIn=r=>{if(!r.auth?.uid)fail('unauthenticated','Sign in required.');return r.auth.uid;};
@@ -38,8 +38,10 @@ async function requireProfile(uid){const p=await profile(uid);if(!p)fail('failed
 async function requireDirect(id,caller){const c=(await db.ref(path('chats',id)).get()).val();if(!c||c.kind!=='direct')fail('failed-precondition','Only direct conversations support calls.');await requireMember(id,caller);const people=Object.keys((await db.ref(path('members',id)).get()).val()||{});const target=people.find(p=>p!==caller);if(!target)fail('failed-precondition','No other participant.');await requireFriendly(caller,target);return target;}
 async function mirror(id,users){await fdb.doc(`chatMembers/${id}`).set({members:users});}
 
-exports.requestOtp=onCall({...base,secrets:[OTP_SECRET,SMTP_URL,SMTP_FROM]},async r=>{
+exports.requestOtp=onCall({...base,secrets:[OTP_SECRET,RESEND_API_KEY,RESEND_FROM]},async r=>{
  const e=emailFrom(r),now=Date.now(),secret=OTP_SECRET.value();
+ if(!secret || secret.length<32)fail('failed-precondition','OTP service is not configured.');
+ if(!RESEND_API_KEY.value() || !RESEND_FROM.value())fail('failed-precondition','Email delivery is not configured.');
  const ip=String(r.rawRequest?.ip||'unknown');
  await rateLimit(secret,'otp-send-ip',ip,16,3600000);
  await rateLimit(secret,'otp-send-email',e,6,3600000);
@@ -51,18 +53,18 @@ exports.requestOtp=onCall({...base,secrets:[OTP_SECRET,SMTP_URL,SMTP_FROM]},asyn
  });
  if(!result.committed)fail('resource-exhausted','Please wait 60 seconds before requesting another code.');
  try {
-  const transporter=nodemailer.createTransport(SMTP_URL.value());
-  await transporter.sendMail({from:SMTP_FROM.value(),to:e,subject:'Crodyto Chats — your login code',text:`Your Crodyto Chats verification code is ${code}. It expires in 5 minutes. Never share this code.`,html:`<div style="font-family:Arial,sans-serif;max-width:440px;padding:28px"><h2 style="color:#192a49">Crodyto Chats</h2><p>Your one-time sign-in code is:</p><p style="font-size:32px;font-weight:800;letter-spacing:8px;color:#155ee7">${code}</p><p>Valid for 5 minutes. Do not share it with anyone.</p><small>If you did not request this, ignore this email.</small></div>`});
+  await sendOtpEmail({apiKey:RESEND_API_KEY.value(),from:RESEND_FROM.value(),to:e,code});
  } catch(err){
-  // Do not leave users blocked for 60 seconds after an SMTP failure.
+  // Release OTP cooldown on provider failure so users can retry.
   const current=(await ref.get()).val();if(current?.nonce===nonce)await ref.remove();
-  console.error('OTP delivery failed',err?.message);fail('unavailable','Email delivery is temporarily unavailable.');
+  console.error('OTP delivery failed',{status:err?.status||0,code:err?.providerCode||err?.name||'send_error'});fail('unavailable','Email delivery failed. Check the sender domain and provider setup.');
  }
  return {ok:true,expiresIn:300};
 });
 
 exports.verifyOtp=onCall({...base,secrets:[OTP_SECRET]},async r=>{
  const e=emailFrom(r),code=String(r.data?.code||''),secret=OTP_SECRET.value();
+ if(!secret || secret.length<32)fail('failed-precondition','OTP service is not configured.');
  if(!/^\d{6}$/.test(code))fail('invalid-argument','Enter the 6-digit code.');
  await rateLimit(secret,'otp-verify-ip',String(r.rawRequest?.ip||'unknown'),40,3600000);
  await rateLimit(secret,'otp-verify-email',e,24,3600000);

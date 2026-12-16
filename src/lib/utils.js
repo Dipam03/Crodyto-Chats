@@ -13,6 +13,6 @@ export const normalizeUsername = name => String(name??'').trim().toLowerCase();
 export const validUsername = name => /^[a-z0-9_]{3,24}$/.test(normalizeUsername(name));
 export const parseError = err => {
  const code=String(err?.code||'');
- const messages={'functions/unauthenticated':'Please sign in again.','functions/resource-exhausted':'Too many attempts. Try again later.','functions/permission-denied':'Action not allowed or verification failed.','functions/already-exists':'Already exists.','storage/unauthorized':'You do not have permission for this file.','auth/network-request-failed':'Connection lost. Check your internet.'};
+ const messages={'functions/unauthenticated':'Please sign in again.','functions/resource-exhausted':'Too many attempts. Try again later.','functions/permission-denied':'Action not allowed or verification failed.','functions/already-exists':'Already exists.','functions/internal':'The OTP backend returned an error. Check that Cloud Functions and Resend secrets are deployed.','functions/not-found':'Login backend is not deployed yet.','functions/unavailable':'Email delivery is unavailable. Please try again or contact support.','functions/failed-precondition':'Email OTP is not configured yet. Contact support.','storage/unauthorized':'You do not have permission for this file.','auth/network-request-failed':'Connection lost. Check your internet.'};
  return messages[code]||String(err?.message||err||'Something went wrong').replace(/^FirebaseError: /,'').slice(0,220);
 };

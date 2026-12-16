@@ -21,7 +21,7 @@ npm run dev
 Open the URL printed by Vite (normally `http://localhost:5173`).
 
 - **Try interface without Firebase:** `http://localhost:5173/?demo=1` — local example data only. The preview OTP is `123456`. This is **not** a real email login and sends no messages to other people.
-- **Real app:** `http://localhost:5173/` — requires the deployed Firebase backend, email SMTP secrets and security rules. The provided config connects to Firebase project **`crodytolaunchingsoon`**.
+- **Real app:** `http://localhost:5173/` — requires the deployed Firebase backend, Resend Email API secrets and security rules. The provided config connects to Firebase project **`crodytolaunchingsoon`**.
 - `npm test` runs built-in static/validation tests; `npm run build` verifies an actual Vite compilation **on your machine**.
 
 If you have an old Crodyto Chats directory, **extract this ZIP into a new folder**. Do not mix the old `node_modules`, Android Gradle files or dependencies with this release.
@@ -30,7 +30,7 @@ If you have an old Crodyto Chats directory, **extract this ZIP into a new folder
 
 | Feature | Source | Known limits |
 |---|---|---|
-| Passwordless **numeric email OTP** (6 digits) | Cloud Functions + SMTP + Firebase custom-token sign-in | Requires SMTP + Functions (Blaze billing); no built-in Firebase numeric-email-OTP provider |
+| Passwordless **numeric email OTP** (6 digits) | Cloud Functions + Resend Email API + Firebase custom-token sign-in | Requires a verified Resend sender + Functions (Blaze billing); no built-in Firebase numeric-email-OTP provider |
 | Profiles and unique `@username` | Functions + Realtime Database | Username currently cannot be changed after signup |
 | Username friend search, requests, accept/decline | Functions | Search requires the exact username |
 | Direct chats, group chats (max 30), invite/remove/leave/rename | Firebase Realtime Database | Admin is group creator or transferred when they leave |
@@ -52,7 +52,7 @@ If you have an old Crodyto Chats directory, **extract this ZIP into a new folder
 1. Read [Firebase setup, secrets and rule-deployment instructions](docs/FIREBASE-SETUP.md). **Back up rules from the existing Firebase project before deploying.**
 2. Read [hosting and Android/iOS build guide](docs/HOSTING-AND-APK.md) for GitHub Pages, Firebase Hosting and Capacitor.
 3. Review [security review](docs/SECURITY.md), [feature coverage](docs/FEATURES.md) and [testing report](docs/TEST-REPORT.md).
-4. Configure `.env` only when needed, using `.env.example` (frontend variables beginning `VITE_` are public, **never** store OTP/SMTP secrets there).
+4. Configure `.env` only when needed, using `.env.example` (frontend variables beginning `VITE_` are public, **never** store OTP/Resend secrets there).
 5. After deploying backend and rules, test two real accounts, real OTP mail, friend requests, sending images/videos, notifications and calls on separate devices **before** allowing the public to join.
 
 ## Repo tree
@@ -90,8 +90,8 @@ Avoid `npm audit fix --force` without checking the changes. Our GitHub CI runs t
 
 ## Firebase configuration
 
-The **public** Firebase web app config is in `src/services/firebase.js` and points to project `crodytolaunchingsoon` / Realtime Database `asia-southeast1`. This is the config previously supplied for Crodyto; it contains **no service-account keys**. Firebase Functions require three private, separate runtime secrets: `OTP_SECRET`, `SMTP_URL`, `SMTP_FROM`.
+The **public** Firebase web app config is in `src/services/firebase.js` and points to project `crodytolaunchingsoon` / Realtime Database `asia-southeast1`. This is the config previously supplied for Crodyto; it contains **no service-account keys**. Firebase Functions require three private, separate runtime secrets: `OTP_SECRET`, `RESEND_API_KEY`, `RESEND_FROM`.
 
-**Security:** Do not commit SMTP credentials, Firebase service account keys, personal verification codes, or downloaded admin JSON into GitHub. Configure DNS SPF/DKIM/DMARC with your email provider before sending production OTPs. Set allowed domains, App Check, limits and billing alerts as appropriate.
+**Security:** Do not commit Resend API keys, Firebase service account keys, personal verification codes, or downloaded admin JSON into GitHub. Configure DNS SPF/DKIM/DMARC with your email provider before sending production OTPs. Set allowed domains, App Check, limits and billing alerts as appropriate.
 
 **License / ownership:** Project source delivered for your use; no third-party app branding or copyrighted WeChat/WhatsApp assets are included. Validate user-facing business terms, data-processing disclosures and production compliance before launch.

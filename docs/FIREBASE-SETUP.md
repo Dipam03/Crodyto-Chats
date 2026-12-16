@@ -9,7 +9,7 @@
 - Cloud Functions deploy region: `asia-southeast1`
 - Client Firebase web config is in `src/services/firebase.js`.
 
-The web config alone **does not** provide numeric-email-OTP service. Real OTP is implemented by Firebase Functions + SMTP + Firebase custom auth tokens. You must deploy and configure those pieces yourself. The demo mode `?demo=1` does not use Firebase.
+The web config alone **does not** provide numeric-email-OTP service. Real OTP is implemented by Firebase Functions + Resend Email API + Firebase custom auth tokens. You must deploy and configure those pieces yourself. The demo mode `?demo=1` does not use Firebase.
 
 ## 1. Check Firebase Console
 
@@ -41,17 +41,17 @@ firebase use crodytolaunchingsoon
 
 ```powershell
 firebase functions:secrets:set OTP_SECRET
-firebase functions:secrets:set SMTP_URL
-firebase functions:secrets:set SMTP_FROM
+firebase functions:secrets:set RESEND_API_KEY
+firebase functions:secrets:set RESEND_FROM
 ```
 
 When prompted, provide:
 
 - `OTP_SECRET`: long cryptographically random string; generate using PowerShell e.g. `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and paste output into the **secret prompt**, not into source files.
-- `SMTP_URL`: full SMTP connection URL for an email sender you control. The SMTP provider must support this use case and URL-encode `@`, `:` and special characters in credentials, such as `smtps://USER:PASSWORD@HOST:465` (illustrative only).
-- `SMTP_FROM`: an authorized sender identity, e.g. `Crodyto Chats <noreply@your-verified-domain.example>` (replace with your actual verified address).
+- `RESEND_API_KEY`: a **Send emails** API key from https://resend.com/api-keys. Enter it only in the Firebase secret prompt.
+- `RESEND_FROM`: a sender identity on a **verified** domain, such as `Crodyto Chats <noreply@crodyto.in>` (only after verifying that domain).
 
-**SMTP is not supplied by Firebase.** Use a reputable mail service and configure SPF/DKIM/DMARC. A Gmail personal account can have limits and deliverability issues; a transactional SMTP service is better for production. Never put the real SMTP URL, app password, or OTP_SECRET in `.env`, `src/`, README, GitHub, or chat.
+**Resend setup:** Create a Resend account and verify a domain you own in https://resend.com/domains. Add the exact DNS records Resend gives you, including SPF/DKIM, and check that verification is complete. The onboarding sender can only be used for limited test sending, not arbitrary production recipients. No SMTP credentials or Gmail app password are needed. Never commit the Resend API key or `OTP_SECRET` to GitHub.
 
 The backend: sends 6-digit codes, expires them after 5 minutes, limits repeated requests, permits 5 guesses per code, hashes codes with HMAC, marks a successful code as used, and returns a Firebase custom sign-in token. App Check and spam monitoring should supplement these controls; they are **not** proof against all abuse.
 
@@ -106,6 +106,6 @@ Optionally configure backend `PUBLIC_APP_URL=https://your-https-site.example/` s
 
 ## Operational safety
 
-- Schedule backups and monitor Functions/RTDB/Storage usage, authentication abuse and SMTP complaints.
+- Schedule backups and monitor Functions/RTDB/Storage usage, authentication abuse and Resend delivery complaints.
 - `reports` contains user-submitted complaints, but this bundle has no moderation dashboard. Establish a private admin-only workflow.
 - Email addresses, usernames, messages and uploaded files are personal data; publish an appropriate privacy policy and retention process before a public launch.
