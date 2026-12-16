@@ -58,3 +58,11 @@ test('original Crodyto stickers are real text-backed RTDB messages, not media up
  assert.match(live,/if\(text\.length>4000\)fail\('Media caption/);
  assert.match(read('src/ui.js'),/data-action="send-sticker"/);
 });
+
+test('friend acceptance uses a fresh DM key and recovers an already-linked friend',()=>{
+ const realtime=read('src/services/realtime.js');
+ assert.match(realtime,/const chatId='dm_'\+push\(at\('chats'\)\)\.key/);
+ assert.match(realtime,/phase='check existing friendship'/);
+ assert.match(realtime,/alreadyFriends:true/);
+ assert.doesNotMatch(realtime,/chatId='dm_'\+pair\(/);
+});
