@@ -91,6 +91,14 @@ try{
  await assertSucceeds(alice.ref('members/group1/bob').set(true));
  await assertSucceeds(alice.ref('members/group1/charlie').set(true));
  await assertFails(eve.ref('members/group1/eve').set(true));
+ await assertSucceeds(charlie.ref('chats/memo_charlie').set({kind:'memo',title:'Keep Memo',createdBy:'charlie',createdAt:Date.now(),updatedAt:Date.now()}));
+ await assertFails(eve.ref('chats/memo_eve').set({kind:'memo',title:'Keep Memo',createdBy:'charlie',createdAt:Date.now(),updatedAt:Date.now()}));
+ await assertSucceeds(charlie.ref('members/memo_charlie/charlie').set(true));
+ await assertSucceeds(charlie.ref('userChats/charlie/memo_charlie').set({chatId:'memo_charlie',kind:'memo',title:'Keep Memo',updatedAt:Date.now()}));
+ await assertSucceeds(charlie.ref('messages/memo_charlie/sticker1').set({sender:'charlie',type:'sticker',text:'🐻',at:Date.now()}));
+ await assertFails(eve.ref('messages/memo_charlie/sticker2').set({sender:'eve',type:'sticker',text:'🐻',at:Date.now()}));
+ await assertFails(charlie.ref('messages/memo_charlie/invalid-sticker').set({sender:'charlie',type:'sticker',text:'A'.repeat(40),at:Date.now()}));
+
  await assertSucceeds(alice.ref('userChats/charlie/group1').set({chatId:'group1',kind:'group',title:'Friends',updatedAt:Date.now()}));
  await assertSucceeds(alice.ref('crodytoMedia/photo1').set({owner:'alice',purpose:'chat',chatId:'direct1',mime:'image/png',size:3,data:'AAAA',at:Date.now()}));
  await assertSucceeds(bob.ref('crodytoMedia/photo1').once('value'));
