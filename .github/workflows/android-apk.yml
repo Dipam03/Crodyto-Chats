@@ -1,0 +1,85 @@
+name: Build installable Crodyto Chats Android APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/android-apk.yml
+      - capacitor.config.json
+      - package.json
+      - package-lock.json
+      - vite.config.js
+      - index.html
+      - src/**
+      - public/**
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-debug-apk
+  cancel-in-progress: false
+jobs:
+  android:
+    name: Build and publish debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install dependencies and build web frontend
+        run: |
+          npm install --no-fund
+          npm test
+          npm run build
+      - name: Generate Capacitor Android wrapper
+        run: |
+          npx cap add android
+          npx cap sync android
+      - name: Declare microphone and camera permissions for WebRTC
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          data = manifest.read_text()
+          required = [
+              'android.permission.CAMERA',
+              'android.permission.RECORD_AUDIO',
+              'android.permission.MODIFY_AUDIO_SETTINGS'
+          ]
+          extra = ''.join('    <uses-permission android:name="' + item + '" />\n' for item in required if item not in data)
+          data = data.replace('<application', extra + '    <application', 1)
+          manifest.write_text(data)
+          PY
+      - name: Compile debug-signed Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+      - name: Validate APK and give stable filename
+        run: |
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk Crodyto-Chats-debug.apk
+          sha256sum Crodyto-Chats-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Crodyto-Chats-Android-debug
+          path: Crodyto-Chats-debug.apk
+          retention-days: 30
+      - name: Publish public APK download in GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view android-debug-latest >/dev/null 2>&1; then
+            gh release upload android-debug-latest Crodyto-Chats-debug.apk --clobber
+          else
+            gh release create android-debug-latest Crodyto-Chats-debug.apk \
+              --target "$GITHUB_SHA" \
+              --title "Crodyto Chats — Android testing APK" \
+              --notes "Debug-signed Android APK for installation and testing only. Not a Play Store release. Built from Capacitor 8 and the website source. Firebase login and audio/video calls must be tested on an Android device." \
+              --prerelease
+          fi
