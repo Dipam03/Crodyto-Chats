@@ -51,17 +51,27 @@ with sync_playwright() as p:
    expect(own_pull.locator('.status-pullup-counts')).to_contain_text('likes')
    handle.click()
    expect(own_pull.locator('.status-pullup-content')).to_be_hidden()
-   # A real vertical touch gesture over the handle must open it, not only a click.
-   handle.evaluate("""el => {
-     const touchAt = y => new Touch({identifier:0,target:el,clientX:70,clientY:y});
-     const a=touchAt(520),b=touchAt(415);
-     el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[a],targetTouches:[a],changedTouches:[a]}));
-     el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],targetTouches:[],changedTouches:[b]}));
-   }""")
-   expect(handle).to_have_attribute('aria-expanded','true')
-   expect(own_pull.locator('.status-pullup-content')).to_be_visible()
-   handle.click()
-   expect(own_pull.locator('.status-pullup-content')).to_be_hidden()
+   if width<560:
+    # Swipe up opens the drawer and swipe down collapses it on touch devices.
+    handle.evaluate("""el => {
+      const swipe=(a,b)=>{
+       const touchAt=y=>new Touch({identifier:0,target:el,clientX:70,clientY:y});
+       const start=touchAt(a),end=touchAt(b);
+       el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[start],targetTouches:[start],changedTouches:[start]}));
+       el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],targetTouches:[],changedTouches:[end]}));
+      };
+      swipe(500,410);
+    }""")
+    expect(handle).to_have_attribute('aria-expanded','true')
+    expect(own_pull.locator('.status-pullup-content')).to_be_visible()
+    handle.evaluate("""el => {
+      const a=new Touch({identifier:0,target:el,clientX:70,clientY:410});
+      const b=new Touch({identifier:0,target:el,clientX:70,clientY:510});
+      el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[a],targetTouches:[a],changedTouches:[a]}));
+      el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],targetTouches:[],changedTouches:[b]}));
+    }""")
+    expect(handle).to_have_attribute('aria-expanded','false')
+    expect(own_pull.locator('.status-pullup-content')).to_be_hidden()
    expect(page.locator('.status-social .liked')).to_be_visible()
    page.locator('[data-action="status-likes"]:visible').first.click()
    expect(page.get_by_role('heading',name='Who liked my status')).to_be_visible()
@@ -72,6 +82,10 @@ with sync_playwright() as p:
    page.locator('[data-form="status-comment"] [type="submit"]').click()
    expect(page.get_by_text('Great update!')).to_be_visible()
    page.locator('[data-action="return-status"]').click()
+   page.locator('.status-pullup-handle').first.click()
+   expect(page.locator('.status-pullup-reply',has_text='Great update!')).to_be_visible()
+   expect(page.locator('.status-pullup-counts')).to_contain_text('replies')
+   page.locator('.status-pullup-handle').first.click()
    page.locator('.status-social [data-action="status-viewers"]').click()
    expect(page.get_by_role('heading',name='Seen by 0')).to_be_visible()
    page.locator('.dialog [data-action="close-modal"]').first.click()
