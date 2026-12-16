@@ -22,6 +22,9 @@ export async function createService(){
  };
  const stories={me:{},maya:{s1:{type:'text',text:'A little creativity every day ✨',at:now-540000,expiresAt:now+85000000}},arjun:{s2:{type:'text',text:'New beginnings. Keep building! 🚀',at:now-2600000,expiresAt:now+83000000}},nina:{}};
  const statusViews={};
+ let statusPrivacy={audience:'friends',closeFriends:['maya'],selectedFriends:['maya','arjun']};
+ const interactions={};
+ const getInteraction=(owner,id)=>interactions[owner+':'+id]??={likes:[],comments:[]};
  const friends={maya:{chatId:'c1'},arjun:{chatId:'c2'},nina:{chatId:'c3'}};
  const requests={tara:{uid:'tara',name:'Tara Das',username:'taradas',at:now-30*60000}};
  const blocked={};const urls={};const recipients={};
@@ -41,6 +44,8 @@ export async function createService(){
   getProfile:()=>promise(()=>profiles.me),
   setDiscovery:active=>promise(()=>{profiles.me.discoverable=active;return {discoverable:active}}),
   getFriendSuggestions:()=>promise(()=>[{uid:'leo',name:'Leo Park',username:'leopark',mutualCount:2,via:['maya','arjun']}]),
+  getStatusPrivacy:()=>promise(()=>({...statusPrivacy,closeFriends:[...statusPrivacy.closeFriends],selectedFriends:[...statusPrivacy.selectedFriends]})),
+  saveStatusPrivacy:data=>promise(()=>{statusPrivacy={audience:data.audience,closeFriends:[...data.closeFriends],selectedFriends:[...data.selectedFriends]};return {...statusPrivacy}}),
   getUser:uid=>promise(()=>profiles[uid]||null),
   createProfile:({name,username})=>promise(()=>{profiles.me={uid:'me',name,username,bio:''};}),
   updateProfile:data=>promise(()=>{Object.assign(profiles.me,data)}),
@@ -59,8 +64,25 @@ export async function createService(){
   editMessage:(chatId,id,text)=>promise(()=>{const m=messages[chatId].find(m=>m.id===id);if(m){m.text=text;m.editedAt=Date.now();notify('messages:'+chatId)}}),
   deleteMessage:(chatId,id)=>promise(()=>{const m=messages[chatId].find(m=>m.id===id);if(m){m.type='deleted';delete m.text;delete m.path;notify('messages:'+chatId)}}),
   reactToMessage:(chatId,id,emoji)=>promise(()=>{const m=messages[chatId].find(m=>m.id===id);if(m){m.reactions??={};const key=encodeURIComponent(emoji);m.reactions[key]??={};if(m.reactions[key].me)delete m.reactions[key].me;else m.reactions[key].me=true;notify('messages:'+chatId)}}),
-  createStatus:data=>promise(()=>{const id='s'+Date.now()+Math.random().toString(36).slice(2);stories.me[id]={...data,at:Date.now(),expiresAt:Date.now()+86400000};notify('stories:me');return {statusId:id}}),
+  createStatus:data=>promise(()=>{
+   const list=statusPrivacy.audience==='close'?statusPrivacy.closeFriends:statusPrivacy.audience==='selected'?statusPrivacy.selectedFriends:Object.keys(friends);
+   const visibleTo=list.filter(x=>friends[x]);if(!visibleTo.length)throw Error('No viewers selected.');
+   const id='s'+Date.now()+Math.random().toString(36).slice(2);
+   stories.me[id]={...data,owner:'me',visibleTo,audience:statusPrivacy.audience,
+    allowReshare:statusPrivacy.audience==='friends'&&data.allowReshare===true,at:Date.now(),expiresAt:Date.now()+86400000};
+   notify('stories:me');return {statusId:id};
+  }),
   viewStatus:(owner,id)=>promise(()=>{(statusViews[id]??={}).me=Date.now();notify('status-views');return {ok:true}}),
+  getStatusEngagement:(owner,id)=>promise(()=>{const x=getInteraction(owner,id);return {likes:[...x.likes],comments:[...x.comments]}}),
+  likeStatus:(owner,id)=>promise(()=>{const x=getInteraction(owner,id),index=x.likes.findIndex(l=>l.uid==='me');if(index>=0)x.likes.splice(index,1);else x.likes.push({uid:'me',at:Date.now()});return {liked:index<0}}),
+  commentStatus:(owner,id,text)=>promise(()=>{const x=getInteraction(owner,id);x.comments.push({id:'comment'+Date.now(),author:'me',text:String(text).trim(),at:Date.now()});return {ok:true}}),
+  reshareStatus:(owner,id)=>promise(()=>{
+   const source=stories[owner]?.[id];if(!source)throw Error('Status unavailable');
+   const newId='reshare'+Date.now(),list=statusPrivacy.audience==='close'?statusPrivacy.closeFriends:statusPrivacy.audience==='selected'?statusPrivacy.selectedFriends:Object.keys(friends);
+   stories.me[newId]={...source,owner:'me',visibleTo:list.filter(peer=>friends[peer]),audience:'reshared',allowReshare:false,
+    at:Date.now(),expiresAt:source.expiresAt,resharedFromOwner:owner,resharedFromStatus:id};notify('stories:me');
+   return {statusId:newId};
+  }),
   deleteStatus:id=>promise(()=>{delete stories.me[id];notify('stories:me');return {ok:true}}),
   watchStatuses:(uid,cb)=>watch('stories:'+uid,cb,()=>({...stories[uid]})),
   watchStatusViews:cb=>watch('status-views',cb,()=>({...statusViews})),
