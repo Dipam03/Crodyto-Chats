@@ -22,7 +22,8 @@ test('friends-of-friends suggestions are opt-in and do not query private relatio
  assert.match(src,/setDiscovery:async enabled/);
  assert.match(src,/getFriendSuggestions:async/);
  assert.match(src,/publicConnections/);
- assert.match(src,/p\?\.discoverable/);
+ assert.match(src,/profile\?\.discoverable!==true/);
+ assert.match(src,/rankFriendsOfFriends/);
  assert.match(ui,/PEOPLE YOU MAY KNOW/);
  assert.match(ui,/toggle-discovery/);
  assert.match(src,/setDiscovery:async/);
