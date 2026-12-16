@@ -11,6 +11,45 @@
 </head>
 <body>
   <div id="app"><div class="boot">Loading Crodyto Chats…</div></div>
+  <script>
+    // A stale GitHub Pages JavaScript bundle must not leave a permanent loading screen.
+    (function () {
+      function stillLoading() {
+        return Boolean(document.querySelector('#app > .boot'));
+      }
+      function showRecovery() {
+        if (!stillLoading()) return;
+        const app=document.getElementById('app');
+        if (!app) return;
+        app.innerHTML='<main class="boot-error" role="alert"><h1>Crodyto Chats could not finish loading</h1><p>A cached app update or a network error may be blocking startup. Your chats are still stored in Firebase.</p><button id="crodyto-recover" type="button">Repair and reload</button><p>If the issue continues, check your internet connection.</p></main>';
+        document.getElementById('crodyto-recover').addEventListener('click', async function () {
+          this.disabled=true;
+          this.textContent='Refreshing app…';
+          try {
+            if ('serviceWorker' in navigator) {
+              const registration=await navigator.serviceWorker.getRegistration('./');
+              if (registration) await registration.unregister();
+            }
+            if ('caches' in window) {
+              const keys=await caches.keys();
+              await Promise.all(keys.filter(key=>key.startsWith('crodyto-shell-')).map(key=>caches.delete(key)));
+            }
+          } catch (error) { console.warn('App cache reset:',error); }
+          const next=new URL(location.href);
+          next.searchParams.set('crodyto-refresh',String(Date.now()));
+          location.replace(next.href);
+        });
+      }
+      window.addEventListener('error', function(event) {
+        if (event.target instanceof HTMLScriptElement) setTimeout(showRecovery,800);
+      },true);
+      window.addEventListener('vite:preloadError', function(event) {
+        event.preventDefault();
+        showRecovery();
+      });
+      setTimeout(showRecovery,16000);
+    }());
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
