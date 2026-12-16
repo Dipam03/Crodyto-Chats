@@ -52,3 +52,20 @@ Test with **two real accounts** after publishing *reviewed* RTDB rules:
 6. Incoming/outgoing calls, declined and ended calls on different networks, Android system Back and full-screen image/video return.
 
 Automated tests build and validate code, but do not establish that *your live Firebase rules* are deployed or that camera/microphone and push work on two physical devices.
+
+## LINE-inspired Crodyto experience (original UI)
+
+This design references common messenger workflows, but uses **Crodyto** branding and only original Unicode emoji-based stickers (no LINE artwork or logos).
+
+Implemented on the RTDB feature branch:
+- New **Home** with profile summary, shortcuts, friends, groups and Status access.
+- **Keep Memo**, a private self-chat for notes, photos and short messages.
+- Expressive emoji-based **sticker message** tray (24 original choices).
+- **Pinned chats**, sorted first in the list (device-local preferences).
+- In-conversation **Photos & Videos gallery** showing the latest loaded attachments.
+- User-selectable Mint green or Crodyto blue chat theme, plus existing light/dark setting.
+- Mobile and desktop layouts, Android Back to chats, and viewer Back to conversation.
+
+**Not yet equivalent to LINE's full product:** paid sticker marketplace, native QR friend discovery, group calls, interactive polls, linked chat notes, multi-device E2EE, reliable background push/calling, mini-apps, international payments and native screen-sharing. These are separate product features requiring data models, services, consent/security review and real-device QA. No completed implementation is claimed for them.
+
+Browser test: `python tools/line_smoke.py` against a running `?demo=1` preview. RTDB emulator tests also verify Keep Memo ownership and sticker access controls.
