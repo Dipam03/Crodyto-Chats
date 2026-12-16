@@ -1,5 +1,6 @@
 import {escapeHtml as e,initials,timeAgo,formatTime,formatBytes,normalizeUsername,validUsername,parseError,canUseCalling,isAllowedMedia} from './lib/utils.js';
 import {createCalling} from './calling.js';
+import {createExtrasUI} from './chat-extras-ui.js';
 import {callEndLabels} from './lib/call-state.js';
 import {safeFilename} from './lib/utils.js';
 import {Capacitor} from '@capacitor/core';
@@ -78,8 +79,17 @@ export function createUI(root,api,{demo=false}={}){
   lastErrorKey=msg;lastErrorTime=now;toast(msg,'error');
  }
  const action=async(button,callback)=>{if(button?.disabled)return;button&&(button.disabled=true);try{await callback()}catch(err){showError(err)}finally{if(button?.isConnected)button.disabled=false}};
+ const extras=createExtrasUI({
+  root,api,notify:message=>toast(message),showError,
+  getContext:()=>({me:S.me?.uid,profile:S.profile,chatId:S.selected,messages:S.messages,chat:S.inbox[S.selected]}),
+  onJoin:async chatId=>{
+   S.inbox[chatId]??={chatId,kind:'community',title:'Community',lastText:'Joined community',updatedAt:Date.now()};
+   if(S.modal)showModal(null);
+   setTab('chats');await openChat(chatId);
+  }
+ });
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
+ function cleanup(){extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -121,6 +131,12 @@ export function createUI(root,api,{demo=false}={}){
   try{const profile=await api.getProfile();if(n!==session)return;
    S.profile=profile;if(!profile){if(!demo&&!api.isVerified())verificationRequired();else if(!demo&&api.needsInitialPassword())passwordSetup();else onboarding();return}
    S.profiles[S.me.uid]=profile;mountShell();
+   const invited=new URLSearchParams(location.search).get('add');
+   if(invited&&validUsername(invited)){
+    const next=new URL(location.href);next.searchParams.delete('add');
+    history.replaceState(history.state,'',next.pathname+next.search+next.hash);
+    S.found=null;showModal('add-friend',{username:invited});
+   }
    api.getStatusPrivacy?.().then(p=>{S.statusPrivacy=p;drawSidebar()}).catch(err=>console.warn('Status privacy not loaded',err?.code||err?.message));
    unsubs.push(api.watchInbox((data,err)=>{if(err)return showError(err);S.inbox=data||{};drawSidebar();drawMainHeader()}));
    unsubs.push(api.watchFriends((data,err)=>{if(err)return showError(err);S.friends=data||{};syncFriendProfiles();refreshStatusSubscriptions();drawSidebar();if(S.tab==='friends')refreshSuggestions()}));
@@ -193,6 +209,7 @@ export function createUI(root,api,{demo=false}={}){
  function navBtn(icon,tab,label){return `<button class="rail-item ${S.tab===tab?'active':''}" data-action="tab" data-tab="${tab}" aria-label="${label}" title="${label}">${ico(icon,22)}<span>${label}</span>${tab==='requests'?'<i class="nav-dot" hidden></i>':''}</button>`;}
  function updateNavBadges(){root.querySelectorAll('.rail-item[data-tab="requests"] .nav-dot').forEach(x=>x.hidden=!Object.keys(S.requests).length)}
  function leaveChat(){
+  extras.close();
   const previous=S.selected;
   clearTimeout(typingTimeout);
   if(previous)api.setTyping(previous,false).catch(()=>{});
@@ -201,6 +218,7 @@ export function createUI(root,api,{demo=false}={}){
   root.querySelector('.app-shell')?.classList.remove('mobile-chat');
  }
  function setTab(tab,{record=true}={}){
+  extras.close();
   const changed=S.tab!==tab;
   if(changed&&S.selected)leaveChat();
   S.tab=tab;S.search='';
@@ -353,6 +371,7 @@ export function createUI(root,api,{demo=false}={}){
   if(c.kind==='direct'){chatSubs.push(api.watchPresence(c.peerUid,(data,err)=>{if(!err&&S.selected===chatId){S.presence=data;drawMainHeader()}}));fetchProfile(c.peerUid)}
  }
  function goBack({fromHistory=false}={}){
+  if(extras.isOpen()){extras.close();return;}
   // One Back action for Android hardware keys, web history, and in-app arrows.
   if(S.modal){closeOverlay({fromHistory});return;}
   if(S.selected){
@@ -737,6 +756,7 @@ export function createUI(root,api,{demo=false}={}){
  });
  root.addEventListener('keydown',event=>{
   if(event.target.id==='message-input'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form')?.requestSubmit();}
+  if(event.key==='Escape'&&extras.isOpen()){extras.close();return}
   if(event.key==='Escape'&&S.modal)closeOverlay();
  });
  root.addEventListener('change',event=>{
