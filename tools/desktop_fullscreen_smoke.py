@@ -76,6 +76,30 @@ with sync_playwright() as playwright:
    assert not errors,(width,errors)
    print('PASS desktop',width,height,'full viewport, 3-pane alignment, light/dark/accent theme and chat routing')
    context.close()
+  # Sign-in page must also use a coordinated theme across BOTH desktop halves.
+  login_url=BASE.split('?')[0]
+  previews={}
+  for theme in ('light','dark'):
+   context=browser.new_context(viewport={'width':1440,'height':900},is_mobile=False)
+   context.add_init_script(f"localStorage.setItem('crodyto-theme','{theme}');")
+   page=context.new_page()
+   page.goto(login_url,wait_until='domcontentloaded',timeout=30000)
+   expect(page.locator('.auth-layout')).to_be_visible(timeout=20000)
+   expect(page.locator('.auth-left')).to_be_visible()
+   expect(page.locator('.auth-right')).to_be_visible()
+   expect(page.locator('html')).to_have_attribute('data-theme',theme)
+   previews[theme]=page.evaluate("""() => {
+    const left=document.querySelector('.auth-left'),right=document.querySelector('.auth-right');
+    const a=left.getBoundingClientRect(),b=right.getBoundingClientRect();
+    return {left:getComputedStyle(left).backgroundColor,right:getComputedStyle(right).backgroundImage,
+     combinedWidth:b.right-a.left,fullHeight:document.querySelector('.auth-layout').getBoundingClientRect().height}
+   }""")
+   assert abs(previews[theme]['combinedWidth']-1440)<2,previews[theme]
+   assert previews[theme]['fullHeight']>=899,previews[theme]
+   context.close()
+  assert previews['light']['left']!=previews['dark']['left'],previews
+  assert previews['light']['right']!=previews['dark']['right'],previews
+  print('PASS desktop login 1440px dark and light across both columns')
   # Reconfirm the small-phone UI did not regress to desktop columns.
   context=browser.new_context(viewport={'width':375,'height':812},is_mobile=True)
   page=context.new_page();page.goto(BASE,wait_until='domcontentloaded',timeout=30000)
