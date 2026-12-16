@@ -322,6 +322,14 @@ export async function createService(){
   watchIncomingCalls:cb=>observe(collection(db,'crodytoInvites',uid(),'items'),cb,s=>{
    const map={};for(const d of s.docs){const x=d.data();if(x.status==='ringing'&&x.expiresAt>Date.now())map[d.id]={chatId:x.chatId,callId:x.callId,type:x.type,caller:x.caller};}return map;
   }),
+  acknowledgeCall:async(chatId,callId)=>{
+   const ref=doc(db,'chatRooms',chatId,'calls',callId),snapshot=await getDoc(ref);
+   if(!snapshot.exists())return {ok:false};
+   const call=snapshot.data();
+   if(call.callee!==uid()||call.status!=='ringing'||(call.expiresAt&&call.expiresAt<=Date.now()))return {ok:false};
+   if(!call.deliveredAt)await updateDoc(ref,{deliveredAt:serverTimestamp()});
+   return {ok:true};
+  },
   watchCall:(chatId,cb)=>{
    let stopIce=()=>{},lastId='',call=null,candidates={};
    const stop=onSnapshot(query(collection(db,'chatRooms',chatId,'calls'),orderBy('at','desc'),limit(1)),snap=>{
@@ -351,11 +359,17 @@ export async function createService(){
    if(!candidate||String(candidate).length>4500)fail('Invalid ICE candidate.');
    await addDoc(collection(db,'chatRooms',chatId,'calls',callId,'candidates'),{sender:uid(),value:candidate,at:Date.now()});
   },
-  endCall:async(chatId,callId)=>{
-   const ref=doc(db,'chatRooms',chatId,'calls',callId),s=await getDoc(ref);if(!s.exists())return;
-   if(![s.data().caller,s.data().callee].includes(uid()))fail('Not part of this call.');
-   const batch=writeBatch(db);batch.update(ref,{status:'ended',endedAt:Date.now()});
-   batch.delete(doc(db,'crodytoInvites',s.data().callee,'items',callId));await batch.commit();
+  endCall:async(chatId,callId,requestedReason)=>{
+   const ref=doc(db,'chatRooms',chatId,'calls',callId),snapshot=await getDoc(ref);
+   if(!snapshot.exists()||snapshot.data().status==='ended')return;
+   const call=snapshot.data(),me=uid();
+   if(![call.caller,call.callee].includes(me))fail('Not part of this call.');
+   const fallback=call.status==='answered'?'ended':me===call.caller?'cancelled':'declined';
+   const reason=requestedReason||fallback;
+   const allowed=call.status==='answered'?['ended']:me===call.caller?['missed','cancelled']:['declined','busy'];
+   if(!allowed.includes(reason))fail('Invalid call end reason.');
+   const batch=writeBatch(db);batch.update(ref,{status:'ended',endReason:reason,endedAt:Date.now()});
+   batch.delete(doc(db,'crodytoInvites',call.callee,'items',callId));await batch.commit();
   },
   diagnosePermissions:async()=>{
    const me=uid();
