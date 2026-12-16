@@ -67,7 +67,7 @@
     "chats": {
       "$chat": {
         ".read": "auth != null && (root.child('members').child($chat).child(auth.uid).val() === true || data.child('createdBy').val() === auth.uid)",
-        ".write": "auth != null && !data.exists() && newData.hasChildren(['kind','createdBy','createdAt','updatedAt']) && newData.child('createdBy').val() === auth.uid && (newData.child('kind').val() === 'direct' || newData.child('kind').val() === 'group') && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
+        ".write": "auth != null && !data.exists() && newData.hasChildren(['kind','createdBy','createdAt','updatedAt']) && newData.child('createdBy').val() === auth.uid && (newData.child('kind').val() === 'direct' || newData.child('kind').val() === 'group' || (newData.child('kind').val() === 'memo' && $chat === 'memo_' + auth.uid)) && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
         ".validate": "newData.hasChildren(['kind','createdBy','createdAt','updatedAt']) && newData.child('createdBy').isString() && newData.child('kind').isString()",
         "title": {
           ".write": "auth != null && root.child('chats').child($chat).child('createdBy').val() === auth.uid && root.child('chats').child($chat).child('kind').val() === 'group'",
@@ -91,7 +91,7 @@
         ],
         "$message": {
           ".write": "auth != null && root.child('members').child($chat).child(auth.uid).val() === true && ((!data.exists() && newData.child('sender').val() === auth.uid && newData.child('at').isNumber() && newData.child('at').val() >= now - 300000 && newData.child('at').val() <= now + 10000) || (data.exists() && data.child('sender').val() === auth.uid && data.child('at').val() >= now - 900000 && newData.child('sender').val() === auth.uid && newData.child('at').val() === data.child('at').val()))",
-          ".validate": "newData.hasChildren(['sender','type','at']) && newData.child('sender').isString() && newData.child('type').isString() && newData.child('text').val().length <= 4000",
+          ".validate": "newData.hasChildren(['sender','type','at']) && newData.child('sender').isString() && newData.child('type').isString() && newData.child('text').val().length <= 4000 && (newData.child('type').val() === 'text' || newData.child('type').val() === 'image' || newData.child('type').val() === 'video' || newData.child('type').val() === 'audio' || newData.child('type').val() === 'deleted' || (newData.child('type').val() === 'sticker' && newData.child('text').val().length <= 20))",
           "reactions": {
             "$emoji": {
               "$uid": {
