@@ -47,7 +47,7 @@ const dateLabel=at=>new Date(at||Date.now()).toLocaleDateString([],{month:'short
 const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'';try{const p=new URL(url);return p.protocol==='https:'?p.href:'';}catch{return ''}};
 
 export function createUI(root,api,{demo=false}={}){
- const S={me:null,profile:null,tab:'chats',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,otpEmail:'',otpStage:'email',pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,theme:localStorage.getItem('crodyto-theme')||'light',active:false};
+ const S={me:null,profile:null,tab:'chats',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,otpEmail:'',otpStage:'email',loginStage:'login',pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,theme:localStorage.getItem('crodyto-theme')||'light',active:false};
  let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null;
  document.documentElement.dataset.theme=S.theme;
  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;updateInstallVisibility()});
@@ -68,14 +68,33 @@ export function createUI(root,api,{demo=false}={}){
  function authScreen(){
   shell=false;
   root.innerHTML=`<div class="auth-layout"><section class="auth-left"><div class="auth-top">${brand()}<span class="wordmark">crodyto<span> chats</span></span></div><div class="auth-main">
-    <div class="eyebrow">A BETTER WAY TO STAY CLOSE</div><h1>Every conversation<br><span>starts here.</span></h1><p class="auth-sub">A beautiful space to connect with friends, share memories and stay in touch. No passwords. Just you.</p>
+    <div class="eyebrow">A BETTER WAY TO STAY CLOSE</div><h1>Every conversation<br><span>starts here.</span></h1><p class="auth-sub">A beautiful space to connect with friends, share memories and stay in touch. Sign in with your Crodyto account.</p>
     <div class="auth-card" id="auth-card">${authForm()}</div>${demo?'<div class="demo-tag">Interactive preview · no Firebase data is used. OTP: <strong>123456</strong></div>':''}
     <p class="secure-note">${ico('shield',16)} Your sign-in uses a verified identity provider.</p></div><div class="auth-footer">© Crodyto · Built for meaningful connections</div></section>
     <section class="auth-right" aria-hidden="true"><div class="hero-orb orb-a"></div><div class="hero-orb orb-b"></div><div class="hero-card hero-one">${avatar('Maya Chen')}<div><b>Maya Chen</b><p>Hey! Have you seen the new design? ✨</p></div><span class="hero-time">09:42</span></div><div class="hero-card hero-two">${avatar('Alex Morgan')}<div><b>Alex Morgan</b><p>It looks amazing! Let's catch up soon.</p></div><span class="hero-time">09:43</span></div><div class="hero-floating">${ico('check',18)} Secure · Simple · Connected</div><div class="hero-bottom"><span>YOUR PEOPLE, ONE PLACE</span><h2>Conversations that<br>feel like home.</h2></div></section></div>`;
  }
- function authForm(){return S.otpStage==='email'?`<div class="card-step"><span class="step-icon">${ico('lock',23)}</span><h2>Welcome to Crodyto</h2><p>Sign in using Google or a secure email link. A 6-digit code is available after the email server is configured.</p></div><form data-form="send-otp" class="stack-form"><label for="signin-email">Email address</label><input id="signin-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value="${e(S.otpEmail)}" required maxlength="254"><button class="btn primary full" type="submit">Send 6-digit code ${ico('arrow',19)}</button></form>${!demo?`<div class="auth-alternatives"><p>Having trouble receiving an OTP?</p><button class="btn soft full" type="button" data-action="google-login">Continue with Google</button><button class="btn quiet full" type="button" data-action="email-link">Send secure email sign-in link</button><small>Email-link and Google providers must be enabled in Firebase Auth. The 6-digit code requires a configured email backend.</small></div>`:''}`:
-  `<div class="card-step"><span class="step-icon">${ico('shield',23)}</span><h2>Check your inbox</h2><p>We sent a verification code to <strong>${e(S.otpEmail)}</strong></p></div><form data-form="verify-otp" class="stack-form"><label for="signin-otp">6-digit verification code</label><input id="signin-otp" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" class="otp-input" required><button class="btn primary full" type="submit">Verify & sign in ${ico('arrow',19)}</button></form><div class="auth-actions">${button('Use another email','change-email','text')}${button('Resend code','resend-otp','text')}</div>`;
+ function authForm(){
+  if(!demo){
+   const register=S.loginStage==='register';
+   return `<div class="card-step"><span class="step-icon">${ico('lock',23)}</span><h2>${register?'Create your account':'Welcome back'}</h2><p>Sign in with the same email and password you used on the original Crodyto Chats.</p></div>
+    <form data-form="${register?'password-register':'password-login'}" class="stack-form">
+     <label for="signin-email">Email address</label><input id="signin-email" name="email" type="email" autocomplete="email" value="${e(S.otpEmail)}" placeholder="you@example.com" required maxlength="254">
+     <label for="signin-password">Password</label><input id="signin-password" name="password" type="password" autocomplete="${register?'new-password':'current-password'}" minlength="6" required placeholder="${register?'Create a password':'Your password'}">
+     <button class="btn primary full" type="submit">${register?'Create account':'Sign in'} ${ico('arrow',19)}</button>
+    </form>
+    <div class="auth-alternatives">
+     ${button(register?'Already have an account? Sign in':'New here? Create an account','toggle-register','soft')}
+     ${!register?button('Forgot password?','reset-password','quiet'):''}
+     <p>Or use another Firebase sign-in method</p>
+     <button type="button" class="btn soft full" data-action="google-login">Continue with Google</button>
+     <button type="button" class="btn quiet full" data-action="email-link">Send secure email sign-in link</button>
+     <small>Google and Email Link require enabling those providers in Firebase Authentication. No Cloud Functions or custom domain required.</small>
+    </div>`;
+  }
+  return S.otpStage==='email'?`<div class="card-step"><span class="step-icon">${ico('lock',23)}</span><h2>Welcome to Crodyto</h2><p>Interactive demo login · Enter any sample email.</p></div><form data-form="send-otp" class="stack-form"><label for="signin-email">Email address</label><input id="signin-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value="${e(S.otpEmail)}" required maxlength="254"><button class="btn primary full" type="submit">Get demo code ${ico('arrow',19)}</button></form>`:
+  `<div class="card-step"><span class="step-icon">${ico('shield',23)}</span><h2>Preview verification</h2><p>Demo code: <strong>123456</strong></p></div><form data-form="verify-otp" class="stack-form"><label for="signin-otp">6-digit demo code</label><input id="signin-otp" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required><button class="btn primary full" type="submit">Enter preview ${ico('arrow',19)}</button></form><div class="auth-actions">${button('Use another email','change-email','text')}</div>`;
  }
+
  function onboarding(){root.innerHTML=`<div class="onboarding"><div class="onboarding-box"><div class="onboard-logo">${brand()}<span class="wordmark">crodyto chats</span></div><div class="eyebrow">ONE LAST THING</div><h1>Make it yours.</h1><p>Choose how your friends will find you. Your username can only be claimed once.</p><form data-form="create-profile" class="stack-form"><label for="display-name">Display name</label><input id="display-name" name="name" placeholder="Your name" minlength="2" maxlength="60" required><label for="user-handle">Unique username</label><div class="input-prefix"><span>@</span><input id="user-handle" name="username" placeholder="yourname" pattern="[a-zA-Z0-9_]{3,24}" maxlength="24" required></div><small>3–24 characters. Letters, numbers and underscores only.</small><button type="submit" class="btn primary full">Create profile ${ico('arrow',19)}</button></form>${button('Sign out','logout','text')}</div></div>`;}
  async function startSignedIn(){
   const n=++session;cleanup();root.innerHTML='<div class="boot">Loading your conversations…</div>';
@@ -166,7 +185,7 @@ export function createUI(root,api,{demo=false}={}){
    <button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Add to your device</small></span>${ico('arrow',17)}</button>
    ${validApkUrl()?`<button class="settings-row" data-action="apk">${ico('download')}<span><b>Android APK</b><small>Download signed Android build</small></span>${ico('arrow',17)}</button>`:''}
    <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
-   <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted; authentication is provided by Firebase.</div></div>`;
+   <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Auth and Firestore rules protect access.</div></div>`;
   }
   fillAvatars(panel);
  }
@@ -187,7 +206,7 @@ export function createUI(root,api,{demo=false}={}){
    <div class="composer-wrap"><div class="emoji-tray" id="emoji-tray" hidden>${['😀','😂','😍','🥰','👍','❤️','🎉','🙌','😊','🔥','🤝','✨','👋','😎','🙏','🎨','💯','🚀','🥳','💙'].map(emoji=>`<button type="button" class="emoji-choice" data-action="insert-emoji" data-emoji="${emoji}" aria-label="${emoji}">${emoji}</button>`).join('')}</div>
     <form id="message-form" data-form="send-message" class="composer"><button type="button" class="compose-tool" data-action="attach" title="Share photo, video or audio" aria-label="Attach media">${ico('attach',22)}</button><input id="media-file" type="file" accept="image/*,video/*,audio/*" hidden>
     <textarea id="message-input" rows="1" maxlength="4000" placeholder="Type a message…" aria-label="Type a message"></textarea><button type="button" class="compose-tool emoji-trigger" data-action="emoji" title="Insert emoji" aria-label="Insert emoji">${ico('smile',22)}</button><button type="button" class="compose-tool" data-action="record" title="Record voice message" aria-label="Record voice message">${ico('mic',22)}</button><button type="submit" class="send-button" aria-label="Send message">${ico('send',21)}</button></form>
-    <small class="composer-hint">Press Enter to send · Shift + Enter for a new line · Files up to 25 MB</small></div>`;
+    <small class="composer-hint">Press Enter to send · Shift + Enter for new line · Free-plan media under 440 KB (photos auto-compressed)</small></div>`;
   fillAvatars(main);drawMessages();drawMainHeader();
  }
  function chatTitle(c){if(!c)return 'Chat';return c.kind==='group'?c.title:(S.profiles[c.peerUid]?.name||c.title||'Friend')}
@@ -264,7 +283,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='rename-group')inner=`<h2>Rename group</h2><p>Choose a name everyone will see.</p><form data-form="rename-group" class="stack-form"><label for="rename-title">Group name</label><input id="rename-title" name="title" maxlength="60" minlength="2" required value="${e(S.chatMeta.title||'')}"><button type="submit" class="btn primary full">Save group name</button></form>`;
   if(kind==='group-add')inner=`<h2>Invite group members</h2><p>Group admins can add friends.</p><form class="stack-form" data-form="group-add"><div class="people-picker">${Object.keys(S.friends).filter(uid=>!S.members[uid]).map(uid=>`<label class="picker-row"><input type="checkbox" name="member" value="${e(uid)}">${avatar(S.profiles[uid]?.name||uid)}<span>${e(S.profiles[uid]?.name||uid)}</span></label>`).join('')||'<p>Everyone you know is already in this group.</p>'}</div><button type="submit" class="btn primary full">Add members</button></form>`;
   if(kind==='report')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Report user</h2><p>Describe the issue. Reports are sent privately for review.</p><form class="stack-form" data-form="report"><label for="report-reason">Reason</label><textarea id="report-reason" name="reason" minlength="10" maxlength="500" rows="4" placeholder="Tell us what happened…" required></textarea><button type="submit" class="btn danger full">Submit report</button></form>`;
-  if(kind==='create-status')inner=`<div class="dialog-icon">${ico('status',24)}</div><h2>New status</h2><p>Share a moment with your friends. It disappears after 24 hours.</p><form class="stack-form" data-form="create-status"><label for="status-text">Your update</label><textarea id="status-text" name="text" maxlength="550" rows="4" placeholder="What's happening?"></textarea><label for="status-media">Photo or video (optional, up to 25 MB)</label><input id="status-media" name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"><small id="status-upload-label">Only your accepted friends can view this update.</small><button class="btn primary full" type="submit">${ico('plus',18)} Post status</button></form>`;
+  if(kind==='create-status')inner=`<div class="dialog-icon">${ico('status',24)}</div><h2>New status</h2><p>Share a moment with your friends. It disappears after 24 hours.</p><form class="stack-form" data-form="create-status"><label for="status-text">Your update</label><textarea id="status-text" name="text" maxlength="550" rows="4" placeholder="What's happening?"></textarea><label for="status-media">Photo or tiny video (free plan: under 440 KB)</label><input id="status-media" name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"><small id="status-upload-label">Only your accepted friends can view this update.</small><button class="btn primary full" type="submit">${ico('plus',18)} Post status</button></form>`;
   if(kind==='view-status'){
    const uid=payload.uid,own=uid===S.me.uid,profile=S.profiles[uid]||(own?S.profile:{}),items=liveStatusItems(uid);
    inner=`<div class="status-viewer-title">${avatar(profile.name||'Friend',{path:profile.avatarPath})}<div><h2>${e(own?'My status':profile.name||'Friend')}</h2><p>Visible for 24 hours · ${items.length} update${items.length===1?'':'s'}</p></div></div><div class="status-cards">${items.map(item=>`<article class="status-card"><div class="status-card-head"><small>${e(timeAgo(item.at))}</small>${own?button(`${ico('trash',16)} Delete`,'delete-status','quiet',`data-id="${e(item.id)}"`):''}</div>${item.path?`<div class="attachment status-attachment">${item.type==='video'?`<video data-media-path="${e(item.path)}" controls preload="metadata" playsinline></video>`:`<img data-media-path="${e(item.path)}" alt="Status photo" loading="lazy">`}</div>`:''}${item.text?`<p class="status-card-text">${e(item.text).replace(/\n/g,'<br>')}</p>`:''}${own?`<small>${Object.keys(S.statusViews[item.id]||{}).length} views</small>`:''}</article>`).join('')||'<div class="empty-chat"><h3>No active status</h3><p>Post a status to share an update with friends.</p></div>'}</div>${own?button(`${ico('plus',17)} Add another status`,'create-status','soft'):''}`;
@@ -292,7 +311,7 @@ export function createUI(root,api,{demo=false}={}){
   if(event==='ended')toast('Call ended');
  }
  async function uploadFile(file){if(!S.selected||S.uploading)return;
-  const type=file?.type?.split('/')[0];if(!isAllowedMedia(file)){toast('Choose a supported image, video, or audio file up to 25 MB.','error');return;}
+  const type=file?.type?.split('/')[0];if(!isAllowedMedia(file)){toast('Choose a supported image, video or audio file. Free plan file size is limited.','error');return;}
   const id=S.selected;S.uploading=true;const prog=$('upload-progress');if(prog)prog.hidden=false;
   const fill=$('upload-fill');const label=$('upload-label');
   try{const data=await api.uploadMedia(id,file,n=>{if(fill)fill.style.width=n+'%';if(label)label.textContent=`Uploading ${e(file.name)} · ${n}%`});await api.sendMessage(id,data);toast(`${type[0].toUpperCase()+type.slice(1)} sent`);}
@@ -318,6 +337,8 @@ export function createUI(root,api,{demo=false}={}){
  async function submitForm(form){
   const type=form.dataset.form,values=new FormData(form),button=form.querySelector('[type="submit"]');
   await action(button,async()=>{
+   if(type==='password-login'){await api.signInPassword(String(values.get('email')||'').trim(),String(values.get('password')||''));}
+   if(type==='password-register'){await api.signUpPassword(String(values.get('email')||'').trim(),String(values.get('password')||''));}
    if(type==='send-otp'){const email=String(values.get('email')||'').trim();await api.requestOtp(email);S.otpEmail=email;S.otpStage='code';authScreen();toast('Check your inbox for the 6-digit code.');}
    if(type==='verify-otp'){const code=String(values.get('code')||'');await api.verifyOtp(S.otpEmail,code);}
    if(type==='create-profile'){await api.createProfile({name:values.get('name'),username:values.get('username')});await startSignedIn();}
@@ -361,6 +382,8 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='new-group')return showModal('new-group');
   if(kind==='profile')return showModal('profile');
   if(kind==='close-modal')return showModal(null);
+  if(kind==='toggle-register'){S.loginStage=S.loginStage==='register'?'login':'register';S.otpEmail=String(root.querySelector('#signin-email')?.value||'');authScreen();return;}
+  if(kind==='reset-password')return action(el,async()=>{const email=String(root.querySelector('#signin-email')?.value||'').trim();if(!email)throw Error('Enter your email address first.');await api.resetPassword(email);toast('If the account exists, a password reset email will arrive shortly.');});
   if(kind==='google-login')return action(el,()=>api.signInGoogle());
   if(kind==='email-link')return action(el,async()=>{
    const email=String(root.querySelector('#signin-email')?.value||'').trim();
@@ -391,7 +414,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='react')return action(el,async()=>{await api.reactToMessage(S.selected,id,el.dataset.emoji);showModal(null)});
   if(kind==='delete-message')return action(el,async()=>{if(!confirm('Delete this message for everyone?'))return;await api.deleteMessage(S.selected,id);showModal(null);toast('Message deleted')});
   if(kind==='theme'){S.theme=S.theme==='dark'?'light':'dark';localStorage.setItem('crodyto-theme',S.theme);document.documentElement.dataset.theme=S.theme;drawSidebar();return}
-  if(kind==='notifications')return action(el,async()=>{await api.registerNotifications();toast('Push notifications enabled for this browser')});
+  if(kind==='notifications')return action(el,async()=>{await api.registerNotifications();toast('Browser alerts enabled while this app is open (not background push)')});
   if(kind==='logout')return action(el,()=>api.signOut());
   if(kind==='install'){if(installPrompt){await installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;}else{toast(/iP(hone|ad|od)/.test(navigator.userAgent)?'On iPhone: Safari → Share → Add to Home Screen.':'In Chrome/Edge: open the browser menu and choose Install app.');}return}
   if(kind==='apk'&&validApkUrl())return window.open(validApkUrl(),'_blank','noopener,noreferrer');

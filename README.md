@@ -1,104 +1,60 @@
-# Crodyto Chats 2.0 — Web + PWA + Capacitor mobile source
+# Crodyto Chats — Spark / Firestore Edition
 
-**A responsive, Firebase-powered social messenger** built for Crodyto. This ZIP contains complete editable source, backend Cloud Functions, Realtime Database/Storage/Firestore security rules, a working **offline sample-data preview**, browser/PWA UI, native Android/iOS scaffolding commands, and automated checks.
+**Domain-free messaging that uses the same Firebase project and collections as the original [Crodyto Vercel app](https://crodyto-chats.vercel.app/).** This release removes the requirement for Firebase Cloud Functions from the default web app. The website remains at https://dipam03.github.io/Crodyto-Chats/.
 
-> **Release status: Developer preview / integration candidate. NOT a verified production release.** The sample-data UI has been browser-tested and 45 automated Node checks passed in the provided environment. The real production build, live OTP delivery, Firebase integration, security-rules emulator tests, native Android/iOS binaries and cross-device calls have **not** been verified. See [TEST-REPORT.md](docs/TEST-REPORT.md).
+## What changed
 
-![Desktop UI preview](docs/desktop-preview.png)
+- **Sign in:** Email + password (existing accounts), new password registration, password reset. Optional Google and Firebase Email Link sign-in. **No 6-digit email OTP** unless a separately configured OTP service is added later.
+- **Data:** Directly uses Firebase **Cloud Firestore** instead of the newer Cloud Functions + Realtime Database service. Existing documents at `users/{uid}`, `chatRooms/{id}`, `chatRooms/{id}/messages/{id}` are recognized, so old profiles, direct chats, group chats and text messages are not intentionally migrated or overwritten.
+- **Friends/status/calls:** New Firestore collections for friend requests, user blocks, status/stories, media, and WebRTC call signaling. These require matching Firestore rules.
+- **Media:** On Spark, Firebase Cloud Storage cannot be used. New small media attachments are stored in restricted Firestore documents (440 KiB source-file cap; photos auto-compressed). **Normal large videos, high-quality media and full voice-note delivery are not supported on this free-plan fallback.** A paid/third-party object storage service is required for larger files.
+- **Notifications:** Browser-local notifications when the site is open and permission granted; **not background push**. WebRTC uses STUN unless you configure an external TURN relay, so cross-network calls are not guaranteed.
 
-**Email OTP error?** See [OTP Troubleshooting](docs/OTP-TROUBLESHOOTING.md) for required server secrets, a read-only endpoint checker, and Cloud Functions logs. A successful GitHub Pages deployment alone cannot send email codes.
+**Important:** This is not an end-to-end encrypted messenger. Automated local/demo tests pass but live two-account Firebase integration, real calls, media delivery, and production rules have **not** been verified against your project. Do not market it as production-ready until tested.
 
-## প্রথমে কী করবে / Quick start (Windows PowerShell)
+## Start locally (Windows / VS Code)
 
-Requires **Node.js 22+**, npm, Chrome/Edge, and a Firebase account if you want real chats.
+Install **Node.js 22 LTS**, extract the project to a new folder, then run:
 
 ```powershell
-# Extract the ZIP; open the extracted Crodyto-Chats-Pro folder in VS Code
 npm install
 npm test
-npm run build
 npm run dev
 ```
 
-Open the URL printed by Vite (normally `http://localhost:5173`).
+Open the local URL printed by Vite. Use `?demo=1` for an offline sample-data preview, or normal `/` for the real Firestore app. The HTML/CSS and live service use the same UI.
 
-- **Try interface without Firebase:** `http://localhost:5173/?demo=1` — local example data only. The preview OTP is `123456`. This is **not** a real email login and sends no messages to other people.
-- **Real app:** `http://localhost:5173/` — requires the deployed Firebase backend, Resend secrets and security rules. The provided config connects to Firebase project **`crodytolaunchingsoon`**.
-- `npm test` runs built-in static/validation tests; `npm run build` verifies an actual Vite compilation **on your machine**.
+## Mandatory one-time Firebase setup
 
-If you have an old Crodyto Chats directory, **extract this ZIP into a new folder**. Do not mix the old `node_modules`, Android Gradle files or dependencies with this release.
+Read **[Spark Free Plan Setup](docs/FIREBASE-SPARK-SETUP.md)**. In the Firebase Console for project `crodytolaunchingsoon`:
 
-## Features in this source
+1. Authentication → Sign-in method → enable **Email/Password**. Existing passwords from the old app are preserved because this is the same Auth project.
+2. Verify that Firestore database is initialized and old collections still exist.
+3. **Back up and review your current Firestore Security Rules.** The proposed `firestore.rules` is intended for the new app but replaces the project's entire ruleset if published. Merge with rules for any other apps using this project.
+4. Only after review, publish rules in Firebase Console → Firestore Database → Rules (or deploy `firestore.rules` from your authenticated local CLI after backup).
+5. Test with two real accounts and verify chat access, friend requests, status privacy, media, audio/video call permissions and blocked-user behavior.
 
-| Feature | Source | Known limits |
+**No need to run `tools/deploy-core.ps1` or upgrade to Blaze** for the basic Firestore-based app. GitHub Pages hosting does not require Vercel. Do not deploy the old `functions/` or `database.rules.json` for this edition.
+
+## Features and known limits
+
+| Feature | Implementation | Real-world validation |
 |---|---|---|
-| Passwordless **numeric email OTP** (6 digits) | Cloud Functions + Resend REST email + Firebase custom-token sign-in | Requires verified Resend sender + Functions (Blaze billing); no built-in Firebase numeric-email-OTP provider |
-| Profiles and unique `@username` | Functions + Realtime Database | Username currently cannot be changed after signup |
-| Username friend search, requests, accept/decline | Functions | Search requires the exact username |
-| Direct chats, group chats (max 30), invite/remove/leave/rename | Firebase Realtime Database | Admin is group creator or transferred when they leave |
-| Real-time text, emoji, reactions, 15-minute edit and delete | Firebase Realtime Database | Latest 120 messages are shown per conversation; no pagination yet |
-| Share image, video, audio files; voice recordings | Firebase Storage + membership checks | Up to 25 MB per media file; browsers have different codec support |
-| Read receipts, typing, online state | Realtime Database | Presence depends on the user's connection and may be delayed |
-| Block, unblock, report user | Functions | Reports are stored; moderator dashboard is **not** included |
-| Web push notifications | Firebase Cloud Messaging opt-in | Requires VAPID key, supported browser, HTTPS and permission; native push is not configured |
-| 1-to-1 voice/video calls | WebRTC + Firebase signaling | **Beta**: STUN only, no TURN/SFU. Connections fail on some networks; no ringing push when offline |
-| Mobile, tablet, desktop responsive interface | CSS and vanilla JavaScript | Browser preview tested, not a formal accessibility/device certification |
-| Installable Progressive Web App | manifest + service worker | PWA installation is **not** APK installation |
-| Android/iOS source build | Capacitor 8 configuration and scripts | Native project not prebuilt, no signed APK/IPA in ZIP |
-| Light/dark mode | Browser local preference | Saved on each device |
+| Existing email/password users | Firebase Auth | Requires provider enabled; two-account test pending |
+| Friends, old direct chats, group conversations | Firestore `chatRooms`, new `friendRequests` | Local model tests; backend test pending |
+| Text, emoji, reactions, edit/delete/read status | Firestore messages | Local model tests; backend test pending |
+| Text/photo Status (24h display), viewers | Firestore statuses and views | Requires security rules; old expired status docs can persist until cleaned |
+| Audio/video calling | WebRTC + Firestore signaling | Browser permission / TURN network testing pending |
+| Small images, short audio/video | Firestore restricted media docs | 440 KiB limit, not a full storage service |
+| PWA and responsive layout | Vite + manifest/service worker | CI desktop/mobile demo smoke test |
 
-**Not included:** end-to-end encrypted messaging, moments/stories, payments, QR login, contact import, message search across full history, file/voice transcoding, moderation console, multi-device sync tests, dedicated TURN infrastructure, complete native app-store deployment, production data-retention/privacy compliance. These would require additional engineering and verification.
+## Key files
 
-## Setup overview
+- `src/services/firebase.js`: Firestore-only client service (no Cloud Functions calls).
+- `src/services/firestore-model.js`: conversion for original Firestore users/chats/messages.
+- `firestore.rules`: restrictive proposed rules. **Do not blindly overwrite your existing project rules.**
+- `docs/FIREBASE-SPARK-SETUP.md`: exact setup and risks.
+- `test/firestore-spark.test.js`: migration regression tests.
+- `functions/`, `database.rules.json`, `storage.rules`: **legacy optional server backend**; not used by this release's frontend, do not deploy on Spark.
 
-1. Read [Firebase setup, secrets and rule-deployment instructions](docs/FIREBASE-SETUP.md). **Back up rules from the existing Firebase project before deploying.**
-2. Read [hosting and Android/iOS build guide](docs/HOSTING-AND-APK.md) for GitHub Pages, Firebase Hosting and Capacitor.
-3. Review [security review](docs/SECURITY.md), [feature coverage](docs/FEATURES.md) and [testing report](docs/TEST-REPORT.md).
-4. Configure `.env` only when needed, using `.env.example` (frontend variables beginning `VITE_` are public, **never** store OTP/Resend secrets there).
-5. After deploying backend and rules, test two real accounts, real OTP mail, friend requests, sending images/videos, notifications and calls on separate devices **before** allowing the public to join.
-
-## Repo tree
-
-```text
-Crodyto-Chats-Pro/
-├── src/                          # SPA, responsive styles, live service, demo service, calls
-├── functions/                    # OTP, messaging, social graphs, calls, notifications (Admin SDK)
-├── public/                       # PWA manifest, service worker, FCM worker, icons
-├── test/                         # 35 Node tests
-├── tools/                        # Optional browser UI smoke script
-├── docs/                         # Screenshots, setup, security, feature and test reports
-├── database.rules.json           # RTDB default-deny rules
-├── storage.rules                 # Membership-based files
-├── firestore.rules               # Admin-only membership mirror
-├── .github/workflows/            # CI checks and GitHub Pages static deploy
-├── capacitor.config.json         # Android and iOS native wrapper setup
-├── firebase.json                 # Firebase CLI configuration
-└── package.json                  # Vite / Firebase / Capacitor dependencies
-```
-
-## Useful commands
-
-```powershell
-npm install                    # dependencies
-npm test                       # 35 Node checks
-npm run build                  # Vite production assets -> dist/
-npm run dev                    # local dev server
-npm audit --audit-level=high   # security audit; review output
-npm install --prefix functions # backend dependencies
-npx firebase-tools --version   # Firebase CLI
-```
-
-Avoid `npm audit fix --force` without checking the changes. Our GitHub CI runs test, build and separate frontend/backend npm audits after each push.
-
-## Firebase configuration
-
-The **public** Firebase web app config is in `src/services/firebase.js` and points to project `crodytolaunchingsoon` / Realtime Database `asia-southeast1`. This is the config previously supplied for Crodyto; it contains **no service-account keys**. Firebase Functions require three private, separate runtime secrets: `OTP_SECRET`, `RESEND_API_KEY`, `RESEND_FROM`.
-
-**Security:** Do not commit Resend API keys, Firebase service account keys, personal verification codes, or downloaded admin JSON into GitHub. Configure DNS SPF/DKIM/DMARC with your email provider before sending production OTPs. Set allowed domains, App Check, limits and billing alerts as appropriate.
-
-**License / ownership:** Project source delivered for your use; no third-party app branding or copyrighted WeChat/WhatsApp assets are included. Validate user-facing business terms, data-processing disclosures and production compliance before launch.
-
-## Domain-free login alternative (2026-12)
-Without any owned email-sending domain, use **Google sign-in** or **Firebase Authentication email sign-in link**. Enable Google and/or Email Link under Firebase Console → Authentication → Sign-in method, and add `dipam03.github.io` in Authentication → Settings → Authorized domains. A Firebase-generated email sign-in link is **not** a 6-digit OTP. The numeric-code path requires deployed Cloud Functions, `OTP_SECRET`, `RESEND_API_KEY`, a verified `RESEND_FROM` sender, and billing enabled; otherwise it will show a setup error instead of silently succeeding. Google/email-link sign-in avoids the external Resend sender requirement but chats still require deployed Functions and database rules. No separate website domain is required for GitHub Pages.
-
-**Release status:** These changes are code and mocked-test verified. Real production OTP delivery, Firebase rules on the actual project, two-device calls, media transfer and native APK remain unverified until the live Firebase environment is configured.
+**No new domain is used or requested.**

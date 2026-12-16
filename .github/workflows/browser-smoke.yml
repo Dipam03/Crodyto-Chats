@@ -31,5 +31,7 @@ jobs:
           for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:4173/ >/dev/null; then exit 0; fi; sleep 1; done
           cat /tmp/crodyto-preview.log
           exit 1
-      - name: Test desktop and mobile UI
+      - name: Test desktop and mobile demo UI
         run: python tools/browser_smoke.py
+      - name: Test real email-password login screen in desktop and mobile Chromium
+        run: python tools/auth_smoke.py

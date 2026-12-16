@@ -1,18 +1,13 @@
-name: Live Firebase backend readiness
+name: Legacy Blaze numeric OTP diagnostic (not used on Spark)
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Verify requestOtp callable deployment without sending mail
-        run: node tools/diagnose-otp.mjs
+        with: {node-version: '22'}
+      - run: node tools/diagnose-otp.mjs

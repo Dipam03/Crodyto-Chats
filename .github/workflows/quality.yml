@@ -16,6 +16,5 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm install --prefix functions --no-fund
       - run: npm audit --prefix functions --audit-level=high
-      - name: Check deployed Firebase OTP callable (no real email sent)
-        run: npm run diagnose:otp
-        continue-on-error: true
+      - name: Verify Firestore client syntax
+        run: node --check src/services/firebase.js

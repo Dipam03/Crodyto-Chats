@@ -1,9 +1,200 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
-    // Only Admin SDK writes membership mirrors for Cloud Storage authorization.
-    match /chatMembers/{chatId} { allow read, write: if false; }
-    match /statusAccess/{owner} { allow read, write: if false; }
-    match /{document=**} { allow read, write: if false; }
+ match /databases/{database}/documents {
+  function signed() { return request.auth != null; }
+  function me() { return request.auth.uid; }
+  function chatRef(id) { return /databases/$(database)/documents/chatRooms/$(id); }
+  function inChat(id) {
+   return signed() && exists(chatRef(id)) && me() in get(chatRef(id)).data.participants;
   }
+  function senderInChat(id) {
+   return inChat(id) && request.resource.data.senderId == me();
+  }
+  function isMyBlock(owner) { return signed() && owner == me(); }
+  function canSeeStatus(owner, id) {
+   let p = /databases/$(database)/documents/crodytoStatuses/$(owner)/items/$(id);
+   return signed() && exists(p) && (owner == me() || me() in get(p).data.visibleTo)
+    && get(p).data.expiresAt > request.time.toMillis();
+  }
+
+  // Original Vercel app stores its user profiles here. Authenticated lookup
+  // remains available to preserve old usernames and previous conversations.
+  match /users/{userId} {
+   allow get, list: if signed();
+   allow create: if signed() && me() == userId && request.resource.data.uid == me()
+     && request.resource.data.username is string && request.resource.data.username.size() >= 3
+     && request.resource.data.username.size() <= 24;
+   allow update: if signed() && me() == userId
+     && request.resource.data.uid == resource.data.uid
+     && request.resource.data.username == resource.data.username
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+      'name','bio','description','avatarPath','position','isSetupComplete','isOnline','lastSeen','updatedAt'
+     ]);
+   allow delete: if false;
+  }
+  match /crodytoHandles/{handle} {
+   allow get: if signed();
+   allow create: if signed() && request.resource.data.uid == me()
+    && handle.matches('^[a-z0-9_]{3,24}$') && !exists(/databases/$(database)/documents/crodytoHandles/$(handle));
+   allow update, delete, list: if false;
+  }
+
+  match /chatRooms/{chatId} {
+   allow get, list: if signed() && me() in resource.data.participants;
+   allow create: if signed() && request.resource.data.participants is list
+    && me() in request.resource.data.participants
+    && request.resource.data.participants.size() >= 2
+    && request.resource.data.participants.size() <= 30
+    && (
+      (request.resource.data.type == 'direct' && request.resource.data.participants.size() == 2)
+      || (request.resource.data.type == 'group' && request.resource.data.createdBy == me())
+    );
+   allow update: if inChat(chatId)
+    && request.resource.data.type == resource.data.type
+    && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+     'updatedAt','lastText','lastSender','typing','typingAt','readReceipts',
+     'unreadCounts','joinedAt','hiddenFor','groupName','participants','admins'
+    ])
+    && (
+      // Ordinary message previews, receipts and typing metadata.
+      (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['participants','admins','groupName','hiddenFor']))
+      // Each member can hide a chat for their own account only.
+      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hiddenFor'])
+       && request.resource.data.hiddenFor is list
+       && request.resource.data.hiddenFor.size() == resource.data.get('hiddenFor', []).size() + 1
+       && request.resource.data.hiddenFor.hasAll(resource.data.get('hiddenFor', []))
+       && me() in request.resource.data.hiddenFor
+       && !(me() in resource.data.get('hiddenFor', [])))
+      // The group creator can administer membership and title.
+      || (resource.data.type == 'group' && resource.data.createdBy == me())
+      // Other group members may only remove their own account.
+      || (resource.data.type == 'group'
+       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants'])
+       && request.resource.data.participants.size() == resource.data.participants.size() - 1
+       && resource.data.participants.hasAll(request.resource.data.participants)
+       && !(me() in request.resource.data.participants))
+    );
+   allow delete: if false;
+
+   match /messages/{messageId} {
+    allow read: if inChat(chatId);
+    allow create: if senderInChat(chatId)
+     && request.resource.data.type in ['text','image','audio','video']
+     && request.resource.data.text is string
+     && request.resource.data.text.size() <= 4000;
+    allow update: if inChat(chatId) && (
+     // Sender edits / deletes only their own message.
+     (resource.data.senderId == me()
+      && request.resource.data.senderId == resource.data.senderId
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+       'text','type','editedAt','deletedAt','path','fileName','mime','size'
+      ]))
+     // Members may add read receipts and emoji reactions.
+     || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy','reactions'])
+    );
+    allow delete: if false;
+   }
+   match /calls/{callId} {
+    allow read: if inChat(chatId);
+    allow create: if inChat(chatId)
+     && get(chatRef(chatId)).data.type == 'direct'
+     && request.resource.data.caller == me()
+     && request.resource.data.callee in get(chatRef(chatId)).data.participants
+     && request.resource.data.callee != me()
+     && request.resource.data.status == 'ringing';
+    allow update: if inChat(chatId)
+     && (me() == resource.data.caller || me() == resource.data.callee)
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','answer','endedAt']);
+    allow delete: if false;
+    match /candidates/{candidateId} {
+     allow read: if inChat(chatId);
+     allow create: if inChat(chatId)
+      && request.resource.data.sender == me()
+      && request.resource.data.value is string
+      && request.resource.data.value.size() <= 4500;
+     allow update, delete: if false;
+    }
+   }
+  }
+
+  match /friendRequests/{pair} {
+   allow get: if signed() && (me() == resource.data.sender || me() == resource.data.receiver);
+   allow list: if signed() && (me() == resource.data.sender || me() == resource.data.receiver);
+   allow create: if signed() && request.resource.data.sender == me()
+    && request.resource.data.receiver != me()
+    && request.resource.data.status == 'pending';
+   allow update: if signed()
+    && request.resource.data.sender == resource.data.sender
+    && request.resource.data.receiver == resource.data.receiver
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+    && (
+     (me() == resource.data.receiver && resource.data.status == 'pending'
+      && request.resource.data.status in ['accepted','declined'])
+     || (me() == resource.data.sender && resource.data.status == 'declined'
+      && request.resource.data.status == 'pending')
+    );
+   allow delete: if false;
+  }
+  match /blocks/{owner}/people/{blockedUid} {
+   allow read, write: if isMyBlock(owner);
+  }
+  match /crodytoReports/{reportId} {
+   allow create: if signed() && request.resource.data.reporter == me()
+    && request.resource.data.reason is string
+    && request.resource.data.reason.size() >= 10
+    && request.resource.data.reason.size() <= 500;
+   allow read, update, delete: if false;
+  }
+  match /crodytoStatuses/{owner}/items/{statusId} {
+   allow get, list: if signed() && (me() == owner || me() in resource.data.visibleTo);
+   allow create: if signed() && me() == owner
+    && request.resource.data.owner == me()
+    && request.resource.data.visibleTo is list
+    && request.resource.data.visibleTo.size() <= 200
+    && request.resource.data.text is string
+    && request.resource.data.text.size() <= 550
+    && request.resource.data.expiresAt <= request.time.toMillis() + 86460000;
+   allow delete: if signed() && me() == owner;
+   allow update: if false;
+  }
+  match /crodytoStatusViews/{owner}/seen/{viewId} {
+   allow read: if signed() && me() == owner;
+   allow create: if signed() && request.resource.data.viewer == me()
+    && viewId == request.resource.data.statusId + '_' + me()
+    && canSeeStatus(owner, request.resource.data.statusId);
+   allow update: if signed() && request.resource.data.viewer == me()
+    && resource.data.viewer == me()
+    && request.resource.data.statusId == resource.data.statusId
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['at']);
+   allow delete: if false;
+  }
+  match /crodytoMedia/{fileId} {
+   allow get: if signed() && (
+    resource.data.owner == me()
+    || (resource.data.purpose == 'avatar')
+    || (resource.data.purpose == 'chat' && inChat(resource.data.chatId))
+    || (resource.data.purpose == 'status' && me() in resource.data.allowedTo)
+   );
+   allow create: if signed() && request.resource.data.owner == me()
+    && request.resource.data.purpose in ['chat','avatar','status']
+    && request.resource.data.data is string
+    && request.resource.data.data.size() <= 650000
+    && request.resource.data.mime is string
+    && request.resource.data.mime.matches('^(image|audio|video)/[a-z0-9+.-]+$')
+    && (request.resource.data.purpose != 'chat' || inChat(request.resource.data.chatId));
+   allow list, update, delete: if false;
+  }
+  match /crodytoInvites/{callee}/items/{callId} {
+   allow get, list: if signed() && me() == callee;
+   allow create: if signed()
+    && request.resource.data.caller == me()
+    && request.resource.data.callee == callee
+    && inChat(request.resource.data.chatId)
+    && callee in get(chatRef(request.resource.data.chatId)).data.participants;
+   allow delete: if signed() && (me() == callee || me() == resource.data.caller);
+   allow update: if false;
+  }
+  match /{document=**} { allow read, write: if false; }
+ }
 }
