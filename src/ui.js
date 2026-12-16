@@ -3,6 +3,7 @@ import {createCalling} from './calling.js';
 import {callEndLabels} from './lib/call-state.js';
 import {safeFilename} from './lib/utils.js';
 import {Capacitor} from '@capacitor/core';
+import {App} from '@capacitor/app';
 
 const paths={
  chat:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
@@ -74,7 +75,7 @@ export function createUI(root,api,{demo=false}={}){
  }
  const action=async(button,callback)=>{if(button?.disabled)return;button&&(button.disabled=true);try{await callback()}catch(err){showError(err)}finally{if(button?.isConnected)button.disabled=false}};
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;shell=false;S.active=false;}
+ function cleanup(){hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -183,10 +184,27 @@ export function createUI(root,api,{demo=false}={}){
     <div id="modal-host"></div><div id="call-host"></div>
   </div>${demo?'<div class="preview-banner">Preview mode · Sample conversations only · <a href="./">Live app</a></div>':''}`;
   drawSidebar();drawMain();updateNavBadges();fillAvatars(root);
+  if(!history.state?.crodytoScreen)history.replaceState({...history.state,crodytoScreen:'home'},'');
  }
  function navBtn(icon,tab,label){return `<button class="rail-item ${S.tab===tab?'active':''}" data-action="tab" data-tab="${tab}" aria-label="${label}" title="${label}">${ico(icon,22)}<span>${label}</span>${tab==='requests'?'<i class="nav-dot" hidden></i>':''}</button>`;}
  function updateNavBadges(){root.querySelectorAll('.rail-item[data-tab="requests"] .nav-dot').forEach(x=>x.hidden=!Object.keys(S.requests).length)}
- function setTab(tab){S.tab=tab;S.search='';root.querySelectorAll('.rail-item').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));drawSidebar();root.querySelector('.app-shell')?.classList.remove('mobile-chat');if(tab==='settings'||tab==='status'||tab==='chats')drawMain();if(tab==='friends')refreshSuggestions();}
+ function leaveChat(){
+  const previous=S.selected;
+  clearTimeout(typingTimeout);
+  if(previous)api.setTyping(previous,false).catch(()=>{});
+  unlisten(chatSubs);
+  S.selected=null;S.messages=[];S.members={};S.chatMeta={};S.receipts={};S.typing={};S.presence=null;
+  root.querySelector('.app-shell')?.classList.remove('mobile-chat');
+ }
+ function setTab(tab,{record=true}={}){
+  const changed=S.tab!==tab;
+  if(changed&&S.selected)leaveChat();
+  S.tab=tab;S.search='';
+  root.querySelectorAll('.rail-item').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
+  drawSidebar();root.querySelector('.app-shell')?.classList.remove('mobile-chat');drawMain();
+  if(tab==='friends')refreshSuggestions();
+  if(changed&&record&&shell)history.pushState({crodytoScreen:'tab',tab},'');
+ }
  async function refreshSuggestions(){
   if(demo){S.suggestions=await api.getFriendSuggestions?.()||[];if(S.tab==='friends')drawSidebar();return}
   if(S.suggestionsBusy||!S.me||S.tab!=='friends')return;
@@ -278,7 +296,7 @@ export function createUI(root,api,{demo=false}={}){
  }
  function renderAttachment(m){if(!m.path)return '';
   if(m.type==='image')return `<div class="attachment image-attachment"><button type="button" class="media-preview-btn" data-action="view-media" data-path="${e(m.path)}" data-name="${e(m.fileName||'Shared photo')}" aria-label="View image fullscreen"><img data-media-path="${e(m.path)}" alt="Shared image" loading="lazy"></button><span class="file-name">${e(m.fileName||'Photo')}</span></div>`;
-  if(m.type==='video')return `<div class="attachment video-attachment"><video data-media-path="${e(m.path)}" controls preload="metadata" playsinline></video><span class="file-name">${e(m.fileName||'Video')}</span><button type="button" class="attachment-save" data-action="save-media" data-path="${e(m.path)}" data-name="${e(m.fileName||'video.mp4')}">${ico('download',15)} Save video</button></div>`;
+  if(m.type==='video')return `<div class="attachment video-attachment"><video data-media-path="${e(m.path)}" controls preload="metadata" playsinline></video><button type="button" class="attachment-expand" data-action="view-media" data-media-type="video" data-path="${e(m.path)}" data-name="${e(m.fileName||'Shared video')}" aria-label="Open video fullscreen">${ico('video',16)} Full screen</button><span class="file-name">${e(m.fileName||'Video')}</span><button type="button" class="attachment-save" data-action="save-media" data-path="${e(m.path)}" data-name="${e(m.fileName||'video.mp4')}">${ico('download',15)} Save video</button></div>`;
   if(m.type==='audio')return `<div class="attachment audio-attachment"><span class="audio-badge">${ico('volume',19)}</span><div><span class="file-name">${e(m.fileName||'Voice message')}</span><audio data-media-path="${e(m.path)}" controls preload="none"></audio><button type="button" class="attachment-save" data-action="save-media" data-path="${e(m.path)}" data-name="${e(m.fileName||'voice.webm')}">${ico('download',15)} Save audio</button></div></div>`;
   return '<em>Attachment unavailable</em>';
  }
@@ -296,9 +314,11 @@ export function createUI(root,api,{demo=false}={}){
  function markReadLater(){clearTimeout(readingTimeout);readingTimeout=setTimeout(()=>{if(S.selected&&document.visibilityState==='visible')api.markRead(S.selected).catch(console.warn)},500)}
  async function openChat(chatId){
   const c=S.inbox[chatId];if(!c){toast('Conversation not found.','error');return}
+  const changedChat=S.selected!==chatId||S.tab!=='chats';
   unlisten(chatSubs);S.selected=chatId;S.messages=[];S.members={};S.chatMeta={};S.receipts={};S.typing={};S.presence=null;
   S.tab='chats';root.querySelectorAll('.rail-item').forEach(n=>n.classList.toggle('active',n.dataset.tab==='chats'));
   drawSidebar();drawMain();root.querySelector('.app-shell')?.classList.add('mobile-chat');
+  if(changedChat)history.pushState({crodytoScreen:'chat',chatId},'');
   chatSubs.push(api.watchMessages(chatId,(items,err)=>{if(S.selected!==chatId)return;if(err)return showError(err);S.messages=items||[];
    for(const m of S.messages)if(m.sender&&!S.profiles[m.sender])fetchProfile(m.sender);
    drawMessages();if(S.messages.length)markReadLater();}));
@@ -308,7 +328,20 @@ export function createUI(root,api,{demo=false}={}){
   chatSubs.push(api.watchChatMeta(chatId,(data,err)=>{if(!err&&S.selected===chatId){S.chatMeta=data||{};drawMainHeader()}}));
   if(c.kind==='direct'){chatSubs.push(api.watchPresence(c.peerUid,(data,err)=>{if(!err&&S.selected===chatId){S.presence=data;drawMainHeader()}}));fetchProfile(c.peerUid)}
  }
- function goBack(){root.querySelector('.app-shell')?.classList.remove('mobile-chat');clearTimeout(typingTimeout);if(S.selected)api.setTyping(S.selected,false).catch(()=>{});}
+ function goBack({fromHistory=false}={}){
+  // One Back action for Android hardware keys, web history, and in-app arrows.
+  if(S.modal){closeOverlay({fromHistory});return;}
+  if(S.selected){
+   leaveChat();drawSidebar();drawMain();
+   if(!fromHistory&&history.state?.crodytoScreen==='chat')history.back();
+   return;
+  }
+  if(S.tab!=='chats'){
+   setTab('chats',{record:false});
+   if(!fromHistory&&history.state?.crodytoScreen==='tab')history.back();
+  }
+  // At Chats home: stay in the app, never exit on a single Back press.
+ }
  function showModal(kind,payload={}){
   S.modal={kind,...payload};const host=$('modal-host');if(!host)return;
   if(!kind){host.innerHTML='';S.modal=null;return;}
@@ -363,7 +396,10 @@ export function createUI(root,api,{demo=false}={}){
     <div class="status-viewers-list">${viewers.length?viewers.map(([id,at])=>`<div class="status-viewer">${avatar(S.profiles[id]?.name||'Viewer',{path:S.profiles[id]?.avatarPath})}<span><b>${e(S.profiles[id]?.name||'Friend')}</b><small>${timeAgo(at)}</small></span></div>`).join(''):'<p>No views yet.</p>'}</div>
     <button class="btn soft full" data-action="return-status" data-owner="${e(S.me.uid)}">Back to status</button>`;
   }
-  if(kind==='image-viewer')inner=`<div class="image-viewer-content"><img data-media-path="${e(payload.path)}" alt="${e(payload.name||'Shared image')}"><p>${e(payload.name||'Photo')} · Press Back or Esc to return</p><button type="button" class="btn soft save-viewed-media" data-action="save-media" data-path="${e(payload.path)}" data-name="${e(payload.name||'shared-photo.jpg')}">${ico('download',18)} Save photo to device</button></div>`;
+  if(kind==='image-viewer'){
+   const isVideo=payload.type==='video',label=payload.name||(isVideo?'Shared video':'Shared image');
+   inner=`<div class="image-viewer-content">${isVideo?`<video data-media-path="${e(payload.path)}" controls playsinline autoplay preload="metadata" aria-label="${e(label)}"></video>`:`<img data-media-path="${e(payload.path)}" alt="${e(label)}">`}<p>${e(label)} · Press Back or Esc to return</p><button type="button" class="btn soft save-viewed-media" data-action="save-media" data-path="${e(payload.path)}" data-name="${e(label)}">${ico('download',18)} Save ${isVideo?'video':'photo'} to device</button></div>`;
+  }
    if(kind==='blocked-list')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Blocked users</h2><p>Unblock someone to allow new friend requests.</p><div class="info-list">${Object.keys(S.blocked).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'User')}<span>${e(S.profiles[uid]?.name||uid)}</span>${button('Unblock','unblock-user','soft',`data-uid="${e(uid)}"`)}</div>`).join('')||'<p>There are no blocked users.</p>'}</div>`;
   if(kind==='rename-group')inner=`<h2>Rename group</h2><p>Choose a name everyone will see.</p><form data-form="rename-group" class="stack-form"><label for="rename-title">Group name</label><input id="rename-title" name="title" maxlength="60" minlength="2" required value="${e(S.chatMeta.title||'')}"><button type="submit" class="btn primary full">Save group name</button></form>`;
   if(kind==='group-add')inner=`<h2>Invite group members</h2><p>Group admins can add friends.</p><form class="stack-form" data-form="group-add"><div class="people-picker">${Object.keys(S.friends).filter(uid=>!S.members[uid]).map(uid=>`<label class="picker-row"><input type="checkbox" name="member" value="${e(uid)}">${avatar(S.profiles[uid]?.name||uid)}<span>${e(S.profiles[uid]?.name||uid)}</span></label>`).join('')||'<p>Everyone you know is already in this group.</p>'}</div><button type="submit" class="btn primary full">Add members</button></form>`;
@@ -380,7 +416,7 @@ export function createUI(root,api,{demo=false}={}){
   }
   if(kind==='view-status'){
    const uid=payload.uid,own=uid===S.me.uid,profile=S.profiles[uid]||(own?S.profile:{}),items=liveStatusItems(uid);
-   inner=`<div class="status-viewer-title">${avatar(profile.name||'Friend',{path:profile.avatarPath})}<div><h2>${e(own?'My status':profile.name||'Friend')}</h2><p>Visible for 24 hours · ${items.length} update${items.length===1?'':'s'}</p></div></div><div class="status-cards">${items.map(item=>`<article class="status-card"><div class="status-card-head"><small>${e(timeAgo(item.at))}</small>${own?button(`${ico('trash',16)} Delete`,'delete-status','quiet',`data-id="${e(item.id)}"`):''}</div>${item.path?`<div class="attachment status-attachment">${item.type==='video'?`<video data-media-path="${e(item.path)}" controls preload="metadata" playsinline></video>`:`<button type="button" class="media-preview-btn" data-action="view-media" data-path="${e(item.path)}" data-name="Status photo" aria-label="View status image fullscreen"><img data-media-path="${e(item.path)}" alt="Status photo" loading="lazy"></button>`}</div>`:''}${item.text?`<p class="status-card-text">${e(item.text).replace(/\n/g,'<br>')}</p>`:''}<div class="status-social" data-owner="${e(uid)}" data-id="${e(item.id)}">
+   inner=`<div class="status-viewer-title">${avatar(profile.name||'Friend',{path:profile.avatarPath})}<div><h2>${e(own?'My status':profile.name||'Friend')}</h2><p>Visible for 24 hours · ${items.length} update${items.length===1?'':'s'}</p></div></div><div class="status-cards">${items.map(item=>`<article class="status-card"><div class="status-card-head"><small>${e(timeAgo(item.at))}</small>${own?button(`${ico('trash',16)} Delete`,'delete-status','quiet',`data-id="${e(item.id)}"`):''}</div>${item.path?`<div class="attachment status-attachment">${item.type==='video'?`<video data-media-path="${e(item.path)}" controls preload="metadata" playsinline></video><button type="button" class="attachment-expand" data-action="view-media" data-media-type="video" data-path="${e(item.path)}" data-name="Status video" aria-label="Open status video fullscreen">${ico('video',16)} Full screen</button>`:`<button type="button" class="media-preview-btn" data-action="view-media" data-path="${e(item.path)}" data-name="Status photo" aria-label="View status image fullscreen"><img data-media-path="${e(item.path)}" alt="Status photo" loading="lazy"></button>`}</div>`:''}${item.text?`<p class="status-card-text">${e(item.text).replace(/\n/g,'<br>')}</p>`:''}<div class="status-social" data-owner="${e(uid)}" data-id="${e(item.id)}">
    <button type="button" data-action="status-like" data-owner="${e(uid)}" data-id="${e(item.id)}" aria-label="Like status">${ico('heart',18)} <span>Like</span></button>
    <button type="button" data-action="status-comments" data-owner="${e(uid)}" data-id="${e(item.id)}">${ico('chat',18)} Comment</button>
    ${!own&&item.allowReshare===true&&item.audience==='friends'?button(`${ico('share',17)} Reshare`,'status-reshare','quiet',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
@@ -404,25 +440,24 @@ export function createUI(root,api,{demo=false}={}){
   }
   host.querySelector('input:not([type="checkbox"]):not([type="file"]),textarea')?.focus({preventScroll:true});
  }
- function closeOverlay(){
-  const previous=S.mediaReturn;
-  const wasViewer=S.modal?.kind==='image-viewer';
-  S.mediaReturn=null;
-  if(wasViewer&&S.mediaHistory){S.mediaHistory=false;history.back()}
-  if(wasViewer&&previous?.kind==='view-status')showModal('view-status',{uid:previous.uid});else showModal(null);
+ function closeOverlay({fromHistory=false}={}){
+  const previous=S.mediaReturn,wasViewer=S.modal?.kind==='image-viewer';
+  // A viewer owns one browser-history entry; consume it before restoring the parent.
+  if(wasViewer&&S.mediaHistory&&!fromHistory){history.back();return;}
+  S.mediaReturn=null;S.mediaHistory=false;
+  if(wasViewer&&previous?.kind==='view-status')showModal('view-status',{uid:previous.uid});
+  else showModal(null);
  }
- function openMediaViewer(path,name){
+ function openMediaViewer(path,name,type='image'){
   if(!path)return;
   S.mediaReturn=S.modal?.kind==='view-status'?{kind:'view-status',uid:S.modal.uid}:null;
   S.mediaHistory=true;
-  history.pushState({crodytoMediaViewer:true},'','#photo');
-  showModal('image-viewer',{path,name});
+  history.pushState({crodytoMediaViewer:true,crodytoScreen:'media'},'','#photo');
+  showModal('image-viewer',{path,name,type:type==='video'?'video':'image'});
  }
  window.addEventListener('popstate',()=>{
-  if(S.modal?.kind==='image-viewer'){
-   const previous=S.mediaReturn;S.mediaHistory=false;S.mediaReturn=null;
-   if(previous?.kind==='view-status')showModal('view-status',{uid:previous.uid});else showModal(null);
-  }
+  if(S.modal?.kind==='image-viewer'){closeOverlay({fromHistory:true});return;}
+  goBack({fromHistory:true});
  });
  function hideIncomingBanner(){root.querySelector('#incoming-call-banner')?.remove();}
  function showIncoming(data){
@@ -592,7 +627,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='new-group')return showModal('new-group');
   if(kind==='profile')return showModal('profile');
   if(kind==='close-modal')return closeOverlay();
-  if(kind==='view-media')return openMediaViewer(el.dataset.path,el.dataset.name);
+  if(kind==='view-media')return openMediaViewer(el.dataset.path,el.dataset.name,el.dataset.mediaType);
   if(kind==='save-media')return action(el,()=>saveMedia(el.dataset.path,el.dataset.name));
   if(kind==='resend-signup-link')return action(el,async()=>{await api.startVerifiedSignup(S.otpEmail);toast('Verification link sent again.');});
   if(kind==='back-to-login'){S.loginStage='login';authScreen();return}
@@ -663,6 +698,10 @@ export function createUI(root,api,{demo=false}={}){
     api.acknowledgeCall(S.incoming.chatId,S.incoming.callId).catch(err=>console.warn('Call delivery acknowledgement failed',err));
    }
   });
+ if(Capacitor.isNativePlatform()){
+  App.addListener('backButton',()=>goBack())
+   .catch(err=>console.warn('Android back navigation unavailable',err));
+ }
  api.authChanged(async user=>{
   const n=++session;S.me=user;S.otpStage='email';
   if(!user){cleanup();S.profile=null;authScreen();return}
