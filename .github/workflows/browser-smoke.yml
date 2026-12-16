@@ -51,3 +51,6 @@ jobs:
 
       - name: Verify friend request accept adds both the friend and chat
         run: python tools/friend_request_smoke.py
+
+      - name: Verify Firebase connection diagnostics panel
+        run: python tools/firebase_health_smoke.py
