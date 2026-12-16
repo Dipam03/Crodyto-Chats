@@ -1,7 +1,7 @@
 /* Interactive local preview. No Firebase requests, accounts, or permanent data. */
 export async function createService(){
  const profiles={
-  me:{uid:'me',name:'Alex Morgan',username:'alexm',bio:'Building beautiful things.',avatarPath:''},
+  me:{uid:'me',name:'Alex Morgan',username:'alexm',bio:'Building beautiful things.',avatarPath:'',discoverable:false},
   maya:{uid:'maya',name:'Maya Chen',username:'mayac',bio:'Coffee & design ☕'},
   arjun:{uid:'arjun',name:'Arjun Patel',username:'arjunp',bio:'Always curious.'},
   nina:{uid:'nina',name:'Nina Roy',username:'ninar',bio:'Photography fan.'},
@@ -39,6 +39,8 @@ export async function createService(){
   verifyOtp:async(_email,code)=>{if(code!=='123456')throw Error('Preview OTP is 123456.');current={uid:'me',email:'demo@crodyto.test'};authCallback?.(current);},
   signOut:async()=>{current=null;authCallback?.(null)},
   getProfile:()=>promise(()=>profiles.me),
+  setDiscovery:active=>promise(()=>{profiles.me.discoverable=active;return {discoverable:active}}),
+  getFriendSuggestions:()=>promise(()=>[{uid:'leo',name:'Leo Park',username:'leopark',mutualCount:2,via:['maya','arjun']}]),
   getUser:uid=>promise(()=>profiles[uid]||null),
   createProfile:({name,username})=>promise(()=>{profiles.me={uid:'me',name,username,bio:''};}),
   updateProfile:data=>promise(()=>{Object.assign(profiles.me,data)}),

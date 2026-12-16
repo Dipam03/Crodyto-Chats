@@ -32,8 +32,8 @@ test('status view privacy, 24-hour expiry and timestamp conversion',()=>{
 test('Spark client uses Firestore, Firebase email/password login and no paid provider',()=>{
  const src=fs.readFileSync(new URL('../src/services/firebase.js',import.meta.url),'utf8');
  const rules=fs.readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');
- assert.match(src,/signInWithEmailAndPassword/);assert.match(src,/createUserWithEmailAndPassword/);
- assert.match(src,/getFirestore/);assert.doesNotMatch(src,/httpsCallable|initializeAppCheck|getStorage\(/);
+ assert.match(src,/signInWithEmailAndPassword/);assert.match(src,/startVerifiedSignup/);assert.doesNotMatch(src,/createUserWithEmailAndPassword/);
+ assert.match(src,/(getFirestore|initializeFirestore)/);assert.doesNotMatch(src,/httpsCallable|initializeAppCheck|getStorage\(/);
  assert.match(rules,/match \/chatRooms\/\{chatId\}/);assert.match(rules,/match \/crodytoStatuses/);
  assert.match(rules,/match \/crodytoInvites/);assert.match(rules,/match \/crodytoMedia/);
  assert.doesNotMatch(rules,/allow read, write: if true/);

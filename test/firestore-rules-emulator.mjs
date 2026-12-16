@@ -21,6 +21,13 @@ try{
  const bob=env.authenticatedContext('bob').firestore();
  const eve=env.authenticatedContext('eve').firestore();
  const anon=env.unauthenticatedContext().firestore();
+ const verifiedNew=env.authenticatedContext('newverified',{email_verified:true}).firestore();
+ const unverifiedNew=env.authenticatedContext('newunverified',{email_verified:false}).firestore();
+ await assertFails(setDoc(doc(unverifiedNew,'users','newunverified'),{uid:'newunverified',username:'unverified',name:'Unverified'}));
+ await assertSucceeds(setDoc(doc(verifiedNew,'users','newverified'),{uid:'newverified',username:'verified',name:'Verified'}));
+ await assertSucceeds(updateDoc(doc(alice,'users','alice'),{discoverable:true,publicConnections:['bob']}));
+ await assertFails(updateDoc(doc(alice,'users','alice'),{publicConnections:Array.from({length:51},(_,i)=>'test-'+i)}));
+
  await assertSucceeds(getDoc(doc(alice,'users','bob')));
  await assertFails(getDoc(doc(anon,'users','bob')));
  await assertSucceeds(getDoc(doc(bob,'chatRooms','legacyRoom')));

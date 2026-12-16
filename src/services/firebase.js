@@ -4,9 +4,9 @@
 import {initializeApp} from 'firebase/app';
 import {
  getAuth, onAuthStateChanged, signOut, signInWithEmailAndPassword,
- createUserWithEmailAndPassword, sendPasswordResetEmail,
+ sendPasswordResetEmail, updatePassword, sendEmailVerification, reload,
  GoogleAuthProvider, signInWithPopup,
- sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink,
+ sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, getAdditionalUserInfo,
  browserLocalPersistence, setPersistence
 } from 'firebase/auth';
 import {
@@ -53,7 +53,7 @@ export async function createService(){
  await setPersistence(auth,browserLocalPersistence);
  if(isSignInWithEmailLink(auth,location.href)){
   const email=localStorage.getItem('crodyto-email-link-pending')||window.prompt('Enter the email address that received the sign-in link:');
-  if(email){try{await signInWithEmailLink(auth,email,location.href);localStorage.removeItem('crodyto-email-link-pending');history.replaceState({},'',location.pathname)}catch(e){console.warn('Email link login:',e.code||e.message)}}
+  if(email){try{const signup=localStorage.getItem('crodyto-signup-pending')===email || location.href.includes('signup%3D1') || location.href.includes('signup=1');const credential=await signInWithEmailLink(auth,email,location.href);if(signup||getAdditionalUserInfo(credential)?.isNewUser)localStorage.setItem('crodyto-signup-await-password',credential.user.uid);localStorage.removeItem('crodyto-email-link-pending');localStorage.removeItem('crodyto-signup-pending');history.replaceState({},'',location.pathname)}catch(e){console.warn('Email link login:',e.code||e.message)}}
  }
  const uid=()=>needs(auth),user=key=>doc(db,'users',key),room=id=>doc(db,'chatRooms',id),requests=()=>collection(db,'friendRequests');
  const roomQuery=()=>query(collection(db,'chatRooms'),where('participants','array-contains',uid()),limit(200));
@@ -84,7 +84,28 @@ export async function createService(){
   kind:'firestore',loginMode:'password',mediaLimitBytes:SIZE_LIMIT,
   authChanged:cb=>onAuthStateChanged(auth,cb),
   signInPassword:(email,password)=>signInWithEmailAndPassword(auth,email,password),
-  signUpPassword:(email,password)=>createUserWithEmailAndPassword(auth,email,password),
+  // Firebase Email Link verifies the inbox and creates the Auth user ONLY on completion.
+  // Unlike sending a numeric email OTP, this needs no custom sender or Cloud Function.
+  startVerifiedSignup:async email=>{
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('Enter a valid email address.');
+   const url=new URL(location.href);url.hash='';url.search='';url.searchParams.set('signup','1');
+   await sendSignInLinkToEmail(auth,email,{url:String(url),handleCodeInApp:true});
+   localStorage.setItem('crodyto-email-link-pending',email);
+   localStorage.setItem('crodyto-signup-pending',email);
+   return {sent:true};
+  },
+  needsInitialPassword:()=>Boolean(auth.currentUser && localStorage.getItem('crodyto-signup-await-password')===auth.currentUser.uid),
+  setInitialPassword:async password=>{
+   if(!auth.currentUser?.emailVerified)fail('Verify your email address first.');
+   if(localStorage.getItem('crodyto-signup-await-password')!==auth.currentUser.uid)fail('Verify your registration link first.');
+   if(String(password).length<8)fail('Password must have at least 8 characters.');
+   await updatePassword(auth.currentUser,password);
+   localStorage.removeItem('crodyto-signup-await-password');
+   return {ok:true};
+  },
+  isVerified:()=>Boolean(auth.currentUser?.emailVerified || auth.currentUser?.providerData?.some(p=>p.providerId==='google.com')),
+  sendVerificationForExisting:async()=>{if(!auth.currentUser)fail('Sign in first.');await sendEmailVerification(auth.currentUser);return {ok:true}},
+  reloadVerification:async()=>{if(!auth.currentUser)fail('Sign in first.');await reload(auth.currentUser);return auth.currentUser.emailVerified},
   resetPassword:email=>sendPasswordResetEmail(auth,email),
   signInGoogle:()=>signInWithPopup(auth,new GoogleAuthProvider()),
   sendEmailLink:async email=>{
@@ -100,7 +121,7 @@ export async function createService(){
   createProfile:async ({name,username})=>{
    const handle=normalizeUsername(username),title=String(name||'').trim();
    if(!validUsername(handle)||title.length<2||title.length>60)fail('Invalid name or username.');
-   const myId=uid();const existing=await getDocs(query(collection(db,'users'),where('username','==',handle),limit(2)));
+   const myId=uid();if(!auth.currentUser?.emailVerified)fail('Verify your email address before creating a profile.');if(localStorage.getItem('crodyto-signup-await-password')===myId)fail('Set your password to complete verification.');const existing=await getDocs(query(collection(db,'users'),where('username','==',handle),limit(2)));
    if(existing.docs.some(d=>d.id!==myId))fail('That username is taken.');
    await runTransaction(db,async tx=>{
     const me=await tx.get(user(myId));if(me.exists())fail('Profile already exists.');
@@ -108,6 +129,36 @@ export async function createService(){
     tx.set(lock,{uid:myId});tx.set(user(myId),{uid:myId,username:handle,name:title,bio:'',description:'',createdAt:Date.now(),isSetupComplete:true});
    });
    return {ok:true};
+  },
+  setDiscovery:async enabled=>{
+   const me=uid();const visible=[];
+   if(enabled){
+    const ids=Object.keys(await getRelations()).slice(0,50);
+    for(const peer of ids){const p=await getDoc(user(peer));if(p.exists()&&p.data().discoverable===true)visible.push(peer)}
+   }
+   await updateDoc(user(me),{discoverable:Boolean(enabled),publicConnections:visible,updatedAt:Date.now()});
+   return {discoverable:Boolean(enabled)};
+  },
+  getFriendSuggestions:async()=>{
+   const own=new Set([uid(),...Object.keys(await getRelations())]);
+   const ranked=new Map();
+   const friendIds=[...own].filter(x=>x!==uid()).slice(0,30);
+   for(const peer of friendIds){
+    const snap=await getDoc(user(peer));if(!snap.exists()||snap.data().discoverable!==true)continue;
+    for(const candidate of (snap.data().publicConnections||[]).slice(0,50)){
+     if(!own.has(candidate)&&typeof candidate==='string'&&candidate.length<160){
+      const record=ranked.get(candidate)||{uid:candidate,mutual:[]};record.mutual.push(peer);ranked.set(candidate,record);
+     }
+    }
+   }
+   const suggestions=[];
+   for(const item of [...ranked.values()].sort((a,b)=>b.mutual.length-a.mutual.length).slice(0,15)){
+    const p=await getDoc(user(item.uid));const blocked=await getDoc(blockedUser(uid(),item.uid));
+    if(p.exists()&&p.data().discoverable===true&&!blocked.exists()){
+     suggestions.push({uid:item.uid,username:p.data().username||'',name:p.data().name||p.data().username||'Member',mutualCount:item.mutual.length,via:item.mutual.map(x=>x)});
+    }
+   }
+   return suggestions;
   },
   updateProfile:async ({name,bio,avatarPath})=>{
    const title=String(name||'').trim(),text=String(bio||'').trim();if(title.length<2||title.length>60||text.length>180)fail('Invalid profile details.');

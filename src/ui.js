@@ -1,5 +1,6 @@
 import {escapeHtml as e,initials,timeAgo,formatTime,formatBytes,normalizeUsername,validUsername,parseError,canUseCalling,isAllowedMedia} from './lib/utils.js';
 import {createCalling} from './calling.js';
+import {safeFilename} from './lib/utils.js';
 
 const paths={
  chat:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
@@ -47,7 +48,7 @@ const dateLabel=at=>new Date(at||Date.now()).toLocaleDateString([],{month:'short
 const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'https://github.com/Dipam03/Crodyto-Chats/releases/download/android-debug-latest/Crodyto-Chats-debug.apk';try{const p=new URL(url);return p.protocol==='https:'?p.href:'';}catch{return ''}};
 
 export function createUI(root,api,{demo=false}={}){
- const S={me:null,profile:null,tab:'chats',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,otpEmail:'',otpStage:'email',loginStage:'login',pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,theme:localStorage.getItem('crodyto-theme')||'light',active:false};
+ const S={me:null,profile:null,tab:'chats',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,theme:localStorage.getItem('crodyto-theme')||'light',active:false};
  let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null;
  document.documentElement.dataset.theme=S.theme;
  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;updateInstallVisibility()});
@@ -68,7 +69,7 @@ export function createUI(root,api,{demo=false}={}){
  }
  const action=async(button,callback)=>{if(button?.disabled)return;button&&(button.disabled=true);try{await callback()}catch(err){showError(err)}finally{if(button?.isConnected)button.disabled=false}};
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){hideIncomingBanner();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};shell=false;S.active=false;}
+ function cleanup(){hideIncomingBanner();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -82,11 +83,12 @@ export function createUI(root,api,{demo=false}={}){
  function authForm(){
   if(!demo){
    const register=S.loginStage==='register';
-   return `<div class="card-step"><span class="step-icon">${ico('lock',23)}</span><h2>${register?'Create your account':'Welcome back'}</h2><p>Sign in with the same email and password you used on the original Crodyto Chats.</p></div>
+   if(S.loginStage==='await-verification')return `<div class="card-step"><span class="step-icon">${ico('shield',23)}</span><h2>Verify your email</h2><p>We sent a single-use verification link to <b>${e(S.otpEmail)}</b>. Open the link in your inbox to continue. No profile or password is created before verification.</p></div><div class="stack-form">${button('Resend verification link','resend-signup-link','primary')}${button('Back to sign in','back-to-login','soft')}</div>`;
+   return `<div class="card-step"><span class="step-icon">${ico('lock',23)}</span><h2>${register?'Verify before joining':'Welcome back'}</h2><p>${register?'Start with an email verification link. You’ll set your password only after verifying the address.':'Sign in with the same email and password you used on the original Crodyto Chats.'}</p></div>
     <form data-form="${register?'password-register':'password-login'}" class="stack-form">
      <label for="signin-email">Email address</label><input id="signin-email" name="email" type="email" autocomplete="email" value="${e(S.otpEmail)}" placeholder="you@example.com" required maxlength="254">
-     <label for="signin-password">Password</label><input id="signin-password" name="password" type="password" autocomplete="${register?'new-password':'current-password'}" minlength="6" required placeholder="${register?'Create a password':'Your password'}">
-     <button class="btn primary full" type="submit">${register?'Create account':'Sign in'} ${ico('arrow',19)}</button>
+     ${register?'':`<label for="signin-password">Password</label><input id="signin-password" name="password" type="password" autocomplete="current-password" minlength="6" required placeholder="Your password">`}
+     <button class="btn primary full" type="submit">${register?'Send verification email':'Sign in'} ${ico('arrow',19)}</button>
     </form>
     <div class="auth-alternatives">
      ${button(register?'Already have an account? Sign in':'New here? Create an account','toggle-register','soft')}
@@ -101,22 +103,24 @@ export function createUI(root,api,{demo=false}={}){
   `<div class="card-step"><span class="step-icon">${ico('shield',23)}</span><h2>Preview verification</h2><p>Demo code: <strong>123456</strong></p></div><form data-form="verify-otp" class="stack-form"><label for="signin-otp">6-digit demo code</label><input id="signin-otp" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required><button class="btn primary full" type="submit">Enter preview ${ico('arrow',19)}</button></form><div class="auth-actions">${button('Use another email','change-email','text')}</div>`;
  }
 
+ function passwordSetup(){root.innerHTML=`<div class="onboarding"><div class="onboarding-box"><div class="onboard-logo">${brand()}<span class="wordmark">crodyto chats</span></div><div class="eyebrow">EMAIL VERIFIED</div><h1>Create a password</h1><p>Your inbox is verified. Choose your account password before setting up your profile.</p><form class="stack-form" data-form="verified-password"><label for="new-password">Password (at least 8 characters)</label><input id="new-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"><label for="repeat-password">Confirm password</label><input id="repeat-password" name="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"><button class="btn primary full" type="submit">Continue to profile ${ico('arrow',19)}</button></form>${button('Sign out','logout','text')}</div></div>`;}
+ function verificationRequired(){root.innerHTML=`<div class="onboarding"><div class="onboarding-box"><div class="onboard-logo">${brand()}<span class="wordmark">crodyto chats</span></div><h1>Verify your email</h1><p>Your email is not verified yet. Check your inbox before creating a profile.</p><div class="stack-form">${button('Send verification email','send-existing-verification','primary')}${button('I verified it — check again','refresh-verification','soft')}${button('Sign out','logout','quiet')}</div></div></div>`;}
  function onboarding(){root.innerHTML=`<div class="onboarding"><div class="onboarding-box"><div class="onboard-logo">${brand()}<span class="wordmark">crodyto chats</span></div><div class="eyebrow">ONE LAST THING</div><h1>Make it yours.</h1><p>Choose how your friends will find you. Your username can only be claimed once.</p><form data-form="create-profile" class="stack-form"><label for="display-name">Display name</label><input id="display-name" name="name" placeholder="Your name" minlength="2" maxlength="60" required><label for="user-handle">Unique username</label><div class="input-prefix"><span>@</span><input id="user-handle" name="username" placeholder="yourname" pattern="[a-zA-Z0-9_]{3,24}" maxlength="24" required></div><small>3–24 characters. Letters, numbers and underscores only.</small><button type="submit" class="btn primary full">Create profile ${ico('arrow',19)}</button></form>${button('Sign out','logout','text')}</div></div>`;}
  async function startSignedIn(){
   const n=++session;cleanup();root.innerHTML='<div class="boot">Loading your conversations…</div>';
   try{const profile=await api.getProfile();if(n!==session)return;
-   S.profile=profile;if(!profile){onboarding();return}
+   S.profile=profile;if(!profile){if(!demo&&!api.isVerified())verificationRequired();else if(!demo&&api.needsInitialPassword())passwordSetup();else onboarding();return}
    S.profiles[S.me.uid]=profile;mountShell();
    unsubs.push(api.watchInbox((data,err)=>{if(err)return showError(err);S.inbox=data||{};drawSidebar();drawMainHeader()}));
-   unsubs.push(api.watchFriends((data,err)=>{if(err)return showError(err);S.friends=data||{};syncFriendProfiles();refreshStatusSubscriptions();drawSidebar()}));
+   unsubs.push(api.watchFriends((data,err)=>{if(err)return showError(err);S.friends=data||{};syncFriendProfiles();refreshStatusSubscriptions();drawSidebar();if(S.tab==='friends')refreshSuggestions()}));
    unsubs.push(api.watchRequests((data,err)=>{if(err)return showError(err);S.requests=data||{};drawSidebar();updateNavBadges()}));
    unsubs.push(api.watchBlocked((data,err)=>{if(err)return showError(err);S.blocked=data||{};if(S.modal?.kind==='blocked-list')showModal('blocked-list');for(const uid of Object.keys(S.blocked))fetchProfile(uid);}));
    unsubs.push(api.watchIncomingCalls((data,err)=>{
-     if(err)return showError(err);
-     const offers=Object.values(data||{}),first=offers[0];
-     if(S.incoming&&!offers.some(x=>x.callId===S.incoming.callId)){S.incoming=null;hideIncomingBanner();}
-     if(first&&!S.incoming&&!calling?.state()?.active){S.incoming=first;showIncoming(first);}
-    }));
+    if(err)return showError(err);
+    const offers=Object.values(data||{}),first=offers[0];
+    if(S.incoming&&!offers.some(x=>x.callId===S.incoming.callId)){S.incoming=null;hideIncomingBanner();}
+    if(first&&!S.incoming&&!calling?.state()?.active){S.incoming=first;showIncoming(first);}
+   }));
    unsubs.push(api.online());
    calling=createCalling(api,S.me.uid,{onEvent:handleCallEvent});
    if(!navigator.onLine)showConnection();
@@ -162,7 +166,15 @@ export function createUI(root,api,{demo=false}={}){
  }
  function navBtn(icon,tab,label){return `<button class="rail-item ${S.tab===tab?'active':''}" data-action="tab" data-tab="${tab}" aria-label="${label}" title="${label}">${ico(icon,22)}<span>${label}</span>${tab==='requests'?'<i class="nav-dot" hidden></i>':''}</button>`;}
  function updateNavBadges(){root.querySelectorAll('.rail-item[data-tab="requests"] .nav-dot').forEach(x=>x.hidden=!Object.keys(S.requests).length)}
- function setTab(tab){S.tab=tab;S.search='';root.querySelectorAll('.rail-item').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));drawSidebar();root.querySelector('.app-shell')?.classList.remove('mobile-chat');if(tab==='settings'||tab==='status'||tab==='chats')drawMain();}
+ function setTab(tab){S.tab=tab;S.search='';root.querySelectorAll('.rail-item').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));drawSidebar();root.querySelector('.app-shell')?.classList.remove('mobile-chat');if(tab==='settings'||tab==='status'||tab==='chats')drawMain();if(tab==='friends')refreshSuggestions();}
+ async function refreshSuggestions(){
+  if(demo){S.suggestions=await api.getFriendSuggestions?.()||[];if(S.tab==='friends')drawSidebar();return}
+  if(S.suggestionsBusy||!S.me||S.tab!=='friends')return;
+  S.suggestionsBusy=true;
+  try{S.suggestions=await api.getFriendSuggestions();if(S.tab==='friends')drawSidebar()}
+  catch(err){console.warn('Suggestions not available:',err?.code||err?.message)}
+  finally{S.suggestionsBusy=false}
+ }
  function syncFriendProfiles(){for(const uid of Object.keys(S.friends))fetchProfile(uid)}
  async function fetchProfile(uid){if(S.profiles[uid]||!uid)return S.profiles[uid];try{const p=await api.getUser(uid);if(p){S.profiles[uid]=p;drawSidebar();drawMainHeader()}return p}catch{return null}}
  function inboxRows(){
@@ -185,15 +197,17 @@ export function createUI(root,api,{demo=false}={}){
    const rows=inboxRows();panel.innerHTML=rows.length?`<div class="list-heading">${S.filter==='all'?'RECENT CHATS':e(S.filter.toUpperCase())}<span>${rows.length}</span></div><div class="chat-list">${rows.map(chatRow).join('')}</div>`:`<div class="side-empty"><div class="side-empty-icon">${ico('chat',26)}</div><b>No conversations found</b><p>Connect with a friend to start chatting.</p>${button('Find friends','find-friend','soft')}</div>`;
   }else if(S.tab==='friends'){
    const rows=Object.entries(S.friends).filter(([uid])=>!S.search||(S.profiles[uid]?.name||uid).toLowerCase().includes(S.search.toLowerCase()));
-   panel.innerHTML=`<div class="list-heading">YOUR FRIENDS<span>${rows.length}</span></div>${rows.map(([uid,friend])=>{const p=S.profiles[uid]||{};return `<button class="friend-row" data-action="open-chat" data-id="${e(friend.chatId)}">${avatar(p.name||uid,{path:p.avatarPath})}<span><b>${e(p.name||'Friend')}</b><small>@${e(p.username||'')}</small></span><span class="friend-arrow">${ico('arrow',18)}</span></button>`}).join('')||`<div class="side-empty"><b>No friends yet</b><p>Search for someone by their username.</p>${button('Add a friend','find-friend','soft')}</div>`}`;
+   const suggested=S.suggestions.filter(person=>!S.friends[person.uid]&&!S.blocked[person.uid]&&(!S.search||(person.name||person.username).toLowerCase().includes(S.search.toLowerCase())));
+   panel.innerHTML=`<div class="list-heading">YOUR FRIENDS<span>${rows.length}</span></div>${rows.map(([uid,friend])=>{const p=S.profiles[uid]||{};return `<button class="friend-row" data-action="open-chat" data-id="${e(friend.chatId)}">${avatar(p.name||uid,{path:p.avatarPath})}<span><b>${e(p.name||'Friend')}</b><small>@${e(p.username||'')}</small></span><span class="friend-arrow">${ico('arrow',18)}</span></button>`}).join('')||`<div class="side-empty"><b>No friends yet</b><p>Search for someone by their username.</p>${button('Add a friend','find-friend','soft')}</div>`}${suggested.length?`<section class="friend-suggestions"><div class="list-heading">PEOPLE YOU MAY KNOW<span>${suggested.length}</span></div><p class="suggestions-note">Suggestions from mutual friends who opted in.</p>${suggested.map(p=>`<div class="suggestion-row">${avatar(p.name||p.username)}<span class="suggestion-details"><b>${e(p.name)}</b><small>@${e(p.username)} · ${p.mutualCount} mutual ${p.mutualCount===1?'friend':'friends'}</small></span>${button('Add','suggest-request','soft',`data-uid="${e(p.uid)}"`)}</div>`).join('')}</section>`:''}`;
   }else if(S.tab==='requests'){
    const requests=Object.entries(S.requests);panel.innerHTML=`<div class="list-heading">PENDING REQUESTS<span>${requests.length}</span></div>${requests.map(([uid,req])=>`<div class="request-row">${avatar(req.name)}<div class="request-details"><b>${e(req.name||'Someone')}</b><small>@${e(req.username||'')}</small><div class="request-actions">${button(`${ico('check',15)} Accept`,'accept-request','primary',`data-uid="${e(uid)}"`)}${button('Decline','decline-request','quiet',`data-uid="${e(uid)}"`)}</div></div></div>`).join('')||'<div class="side-empty"><b>All caught up!</b><p>New friend requests will appear here.</p></div>'}`;
   }else{
    panel.innerHTML=`<div class="settings-stack"><div class="settings-profile" data-action="profile" tabindex="0" role="button">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}<div><b>${e(S.profile.name)}</b><small>@${e(S.profile.username)}</small><span>Edit your profile ${ico('arrow',14)}</span></div></div>
    <div class="settings-label">PREFERENCES</div><button class="settings-row" data-action="theme">${ico(S.theme==='dark'?'sun':'moon')}<span><b>Appearance</b><small>${S.theme==='dark'?'Dark mode':'Light mode'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="notifications">${ico('bell')}<span><b>Push notifications</b><small>Enable browser alerts</small></span>${ico('arrow',17)}</button>
+   <button class="settings-row" data-action="toggle-discovery">${ico('users')}<span><b>Mutual friend suggestions</b><small>${S.profile.discoverable?'On · Friends can suggest you':'Off · Your connections stay private'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="blocked-list">${ico('shield')}<span><b>Blocked users</b><small>Manage who can contact you</small></span>${ico('arrow',17)}</button>
-   <button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Crodyto Chats for Android (.apk)</small></span>${ico('arrow',17)}</button>
+   <button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Android app (.apk)</small></span>${ico('arrow',17)}</button>
    <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
    <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Auth and Firestore rules protect access.</div></div>`;
   }
@@ -210,7 +224,7 @@ export function createUI(root,api,{demo=false}={}){
    return;
   }
   const c=S.inbox[S.selected];const title=chatTitle(c);
-  main.innerHTML=`<div class="chat-header"><div class="chat-header-left"><button type="button" class="icon-button mobile-back" data-action="back" aria-label="Back to messages">${ico('back')}</button>${avatar(title,{group:c.kind==='group',path:S.profiles[c.peerUid]?.avatarPath})}<button class="chat-heading" data-action="chat-info"><b id="chat-heading-name">${e(title)}</b><small id="chat-status">${c.kind==='group'?'Group conversation':'Tap to view details'}</small></button></div><div class="chat-header-actions">${c.kind==='direct'?`<button class="icon-button" data-action="call" data-type="audio" title="Audio call" aria-label="Audio call">${ico('phone')}</button><button class="icon-button" data-action="call" data-type="video" title="Video call" aria-label="Video call">${ico('video')}</button>`:''}<button class="icon-button" data-action="chat-info" aria-label="Chat details" title="Chat details">${ico('dots')}</button></div></div>
+  main.innerHTML=`<div class="chat-header"><div class="chat-header-left"><button type="button" class="icon-button mobile-back" data-action="back" aria-label="Back to messages">${ico('back')}</button>${avatar(title,{group:c.kind==='group',path:S.profiles[c.peerUid]?.avatarPath})}<button class="chat-heading" data-action="chat-info" aria-label="View conversation details"><b id="chat-heading-name">${e(title)}</b><small id="chat-status">${c.kind==='group'?'Group conversation':'Tap to view details'}</small></button></div><div class="chat-header-actions">${c.kind==='direct'?`<button class="icon-button" data-action="call" data-type="audio" title="Audio call" aria-label="Audio call">${ico('phone')}</button><button class="icon-button" data-action="call" data-type="video" title="Video call" aria-label="Video call">${ico('video')}</button>`:''}<button class="icon-button" data-action="chat-info" aria-label="Chat details" title="Chat details">${ico('dots')}</button></div></div>
    <div class="message-area" id="message-area"><div class="message-list" id="message-list"><div class="message-loading">Loading messages…</div></div><div class="typing-indicator" id="typing-indicator" hidden></div></div>
    <div class="upload-progress" id="upload-progress" hidden><span id="upload-label">Uploading…</span><div class="upload-track"><div id="upload-fill"></div></div></div>
    <div class="composer-wrap"><div class="emoji-tray" id="emoji-tray" hidden>${['😀','😂','😍','🥰','👍','❤️','🎉','🙌','😊','🔥','🤝','✨','👋','😎','🙏','🎨','💯','🚀','🥳','💙'].map(emoji=>`<button type="button" class="emoji-choice" data-action="insert-emoji" data-emoji="${emoji}" aria-label="${emoji}">${emoji}</button>`).join('')}</div>
@@ -241,9 +255,9 @@ export function createUI(root,api,{demo=false}={}){
   }
  }
  function renderAttachment(m){if(!m.path)return '';
-  if(m.type==='image')return `<div class="attachment image-attachment"><img data-media-path="${e(m.path)}" alt="Shared image" loading="lazy"><span class="file-name">${e(m.fileName||'Photo')}</span></div>`;
-  if(m.type==='video')return `<div class="attachment video-attachment"><video data-media-path="${e(m.path)}" controls preload="metadata" playsinline></video><span class="file-name">${e(m.fileName||'Video')}</span></div>`;
-  if(m.type==='audio')return `<div class="attachment audio-attachment"><span class="audio-badge">${ico('volume',19)}</span><div><span class="file-name">${e(m.fileName||'Voice message')}</span><audio data-media-path="${e(m.path)}" controls preload="none"></audio></div></div>`;
+  if(m.type==='image')return `<div class="attachment image-attachment"><button type="button" class="media-preview-btn" data-action="view-media" data-path="${e(m.path)}" data-name="${e(m.fileName||'Shared photo')}" aria-label="View image fullscreen"><img data-media-path="${e(m.path)}" alt="Shared image" loading="lazy"></button><span class="file-name">${e(m.fileName||'Photo')}</span></div>`;
+  if(m.type==='video')return `<div class="attachment video-attachment"><video data-media-path="${e(m.path)}" controls preload="metadata" playsinline></video><span class="file-name">${e(m.fileName||'Video')}</span><button type="button" class="attachment-save" data-action="save-media" data-path="${e(m.path)}" data-name="${e(m.fileName||'video.mp4')}">${ico('download',15)} Save video</button></div>`;
+  if(m.type==='audio')return `<div class="attachment audio-attachment"><span class="audio-badge">${ico('volume',19)}</span><div><span class="file-name">${e(m.fileName||'Voice message')}</span><audio data-media-path="${e(m.path)}" controls preload="none"></audio><button type="button" class="attachment-save" data-action="save-media" data-path="${e(m.path)}" data-name="${e(m.fileName||'voice.webm')}">${ico('download',15)} Save audio</button></div></div>`;
   return '<em>Attachment unavailable</em>';
  }
  function drawMessages(){const box=$('message-list');if(!box)return;const scroll=$('message-area');const shouldScroll=scroll&&scroll.scrollTop+scroll.clientHeight>=scroll.scrollHeight-170;
@@ -289,34 +303,54 @@ export function createUI(root,api,{demo=false}={}){
    const group=c?.kind==='group',p=S.profiles[c?.peerUid]||{},name=chatTitle(c);
    inner=`<div class="info-profile">${avatar(name,{large:true,group,path:p.avatarPath})}<h2>${e(name)}</h2><p>${group?`${Object.keys(S.members).length} members`:`@${e(p.username||'')}`}</p></div><div class="info-list">${group?`<div class="settings-label">MEMBERS</div>${Object.keys(S.members).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'Member')}<span>${e(S.profiles[uid]?.name||uid)}${uid===S.me.uid?' (you)':''}${uid===S.chatMeta.createdBy?' · admin':''}</span>${S.chatMeta.createdBy===S.me.uid&&uid!==S.me.uid?button('Remove','remove-group-member','quiet',`data-uid="${e(uid)}"`):''}</div>`).join('')}${S.chatMeta.createdBy===S.me.uid?button('Invite friends','group-add','soft')+button('Rename group','rename-group','soft'):''}${button('Leave this group','leave-group','danger')}`:button(`${ico('users',18)} Remove friend`,'remove-friend','soft',`data-uid="${e(c?.peerUid||'')}"`)+button(`${ico('shield',18)} Block user`,'block-user','danger',`data-uid="${e(c?.peerUid||'')}"`)+button(`${ico('info',18)} Report user`,'report-user','quiet',`data-uid="${e(c?.peerUid||'')}"`)}</div>`;
   }
-  if(kind==='blocked-list')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Blocked users</h2><p>Unblock someone to allow new friend requests.</p><div class="info-list">${Object.keys(S.blocked).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'User')}<span>${e(S.profiles[uid]?.name||uid)}</span>${button('Unblock','unblock-user','soft',`data-uid="${e(uid)}"`)}</div>`).join('')||'<p>There are no blocked users.</p>'}</div>`;
+  if(kind==='image-viewer')inner=`<div class="image-viewer-content"><img data-media-path="${e(payload.path)}" alt="${e(payload.name||'Shared image')}"><p>${e(payload.name||'Photo')} · Press Back or Esc to return</p><button type="button" class="btn soft save-viewed-media" data-action="save-media" data-path="${e(payload.path)}" data-name="${e(payload.name||'shared-photo.jpg')}">${ico('download',18)} Save photo to device</button></div>`;
+   if(kind==='blocked-list')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Blocked users</h2><p>Unblock someone to allow new friend requests.</p><div class="info-list">${Object.keys(S.blocked).map(uid=>`<div class="info-person">${avatar(S.profiles[uid]?.name||'User')}<span>${e(S.profiles[uid]?.name||uid)}</span>${button('Unblock','unblock-user','soft',`data-uid="${e(uid)}"`)}</div>`).join('')||'<p>There are no blocked users.</p>'}</div>`;
   if(kind==='rename-group')inner=`<h2>Rename group</h2><p>Choose a name everyone will see.</p><form data-form="rename-group" class="stack-form"><label for="rename-title">Group name</label><input id="rename-title" name="title" maxlength="60" minlength="2" required value="${e(S.chatMeta.title||'')}"><button type="submit" class="btn primary full">Save group name</button></form>`;
   if(kind==='group-add')inner=`<h2>Invite group members</h2><p>Group admins can add friends.</p><form class="stack-form" data-form="group-add"><div class="people-picker">${Object.keys(S.friends).filter(uid=>!S.members[uid]).map(uid=>`<label class="picker-row"><input type="checkbox" name="member" value="${e(uid)}">${avatar(S.profiles[uid]?.name||uid)}<span>${e(S.profiles[uid]?.name||uid)}</span></label>`).join('')||'<p>Everyone you know is already in this group.</p>'}</div><button type="submit" class="btn primary full">Add members</button></form>`;
   if(kind==='report')inner=`<div class="dialog-icon">${ico('shield',24)}</div><h2>Report user</h2><p>Describe the issue. Reports are sent privately for review.</p><form class="stack-form" data-form="report"><label for="report-reason">Reason</label><textarea id="report-reason" name="reason" minlength="10" maxlength="500" rows="4" placeholder="Tell us what happened…" required></textarea><button type="submit" class="btn danger full">Submit report</button></form>`;
   if(kind==='create-status')inner=`<div class="dialog-icon">${ico('status',24)}</div><h2>New status</h2><p>Share a moment with your friends. It disappears after 24 hours.</p><form class="stack-form" data-form="create-status"><label for="status-text">Your update</label><textarea id="status-text" name="text" maxlength="550" rows="4" placeholder="What's happening?"></textarea><label for="status-media">Photo or tiny video (free plan: under 440 KB)</label><input id="status-media" name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"><small id="status-upload-label">Only your accepted friends can view this update.</small><button class="btn primary full" type="submit">${ico('plus',18)} Post status</button></form>`;
   if(kind==='view-status'){
    const uid=payload.uid,own=uid===S.me.uid,profile=S.profiles[uid]||(own?S.profile:{}),items=liveStatusItems(uid);
-   inner=`<div class="status-viewer-title">${avatar(profile.name||'Friend',{path:profile.avatarPath})}<div><h2>${e(own?'My status':profile.name||'Friend')}</h2><p>Visible for 24 hours · ${items.length} update${items.length===1?'':'s'}</p></div></div><div class="status-cards">${items.map(item=>`<article class="status-card"><div class="status-card-head"><small>${e(timeAgo(item.at))}</small>${own?button(`${ico('trash',16)} Delete`,'delete-status','quiet',`data-id="${e(item.id)}"`):''}</div>${item.path?`<div class="attachment status-attachment">${item.type==='video'?`<video data-media-path="${e(item.path)}" controls preload="metadata" playsinline></video>`:`<img data-media-path="${e(item.path)}" alt="Status photo" loading="lazy">`}</div>`:''}${item.text?`<p class="status-card-text">${e(item.text).replace(/\n/g,'<br>')}</p>`:''}${own?`<small>${Object.keys(S.statusViews[item.id]||{}).length} views</small>`:''}</article>`).join('')||'<div class="empty-chat"><h3>No active status</h3><p>Post a status to share an update with friends.</p></div>'}</div>${own?button(`${ico('plus',17)} Add another status`,'create-status','soft'):''}`;
+   inner=`<div class="status-viewer-title">${avatar(profile.name||'Friend',{path:profile.avatarPath})}<div><h2>${e(own?'My status':profile.name||'Friend')}</h2><p>Visible for 24 hours · ${items.length} update${items.length===1?'':'s'}</p></div></div><div class="status-cards">${items.map(item=>`<article class="status-card"><div class="status-card-head"><small>${e(timeAgo(item.at))}</small>${own?button(`${ico('trash',16)} Delete`,'delete-status','quiet',`data-id="${e(item.id)}"`):''}</div>${item.path?`<div class="attachment status-attachment">${item.type==='video'?`<video data-media-path="${e(item.path)}" controls preload="metadata" playsinline></video>`:`<button type="button" class="media-preview-btn" data-action="view-media" data-path="${e(item.path)}" data-name="Status photo" aria-label="View status image fullscreen"><img data-media-path="${e(item.path)}" alt="Status photo" loading="lazy"></button>`}</div>`:''}${item.text?`<p class="status-card-text">${e(item.text).replace(/\n/g,'<br>')}</p>`:''}${own?`<small>${Object.keys(S.statusViews[item.id]||{}).length} views</small>`:''}</article>`).join('')||'<div class="empty-chat"><h3>No active status</h3><p>Post a status to share an update with friends.</p></div>'}</div>${own?button(`${ico('plus',17)} Add another status`,'create-status','soft'):''}`;
   }
-  if(kind==='incoming')inner=`<div class="incoming-avatar">${avatar(payload.name||'Friend',{large:true})}</div><h2>Incoming ${e(payload.type)} call</h2><p>${e(payload.name||'A friend')} is calling you.</p><div class="call-incoming-actions">${button(`${ico('close',21)} Decline`,'decline-call','danger')}${button(`${ico('phone',21)} Accept`,'accept-call','primary')}</div>`;
-  host.innerHTML=`<div class="modal-backdrop" data-action="close-modal"><section class="dialog" role="dialog" aria-modal="true" aria-label="${e(kind.replaceAll('-',' '))}"><button type="button" class="dialog-close icon-button" aria-label="Close dialog" data-action="close-modal">${ico('close',20)}</button>${inner}</section></div>`;
+  host.innerHTML=`<div class="modal-backdrop" data-action="close-modal"><section class="dialog ${kind==='image-viewer'?'image-viewer-dialog':''}" role="dialog" aria-modal="true" aria-label="${e(kind.replaceAll('-',' '))}"><button type="button" class="dialog-close icon-button" aria-label="Close dialog" data-action="close-modal">${ico('close',20)}</button>${inner}</section></div>`;
   // Only the backdrop itself should close, not clicks inside the dialog.
-  host.querySelector('.modal-backdrop')?.addEventListener('click',event=>{if(event.target.classList.contains('modal-backdrop'))showModal(null)});
+  host.querySelector('.modal-backdrop')?.addEventListener('click',event=>{if(event.target.classList.contains('modal-backdrop'))closeOverlay()});
   fillAvatars(host);resolveMedia(host);
   host.querySelector('input:not([type="checkbox"]):not([type="file"]),textarea')?.focus({preventScroll:true});
  }
- function hideIncomingBanner(){root.querySelector('#incoming-call-banner')?.remove();}
-  function showIncoming(data){
-   const caller=data.caller||data.from;
-   fetchProfile(caller).then(profile=>{
-    if(S.incoming?.callId!==data.callId)return;
-    hideIncomingBanner();
-    const banner=document.createElement('div');banner.id='incoming-call-banner';banner.className='incoming-call-banner';
-    banner.setAttribute('role','status');
-    banner.innerHTML=`<div class="incoming-call-avatar">${avatar(profile?.name||'Friend')}</div><div class="incoming-call-text"><strong>${e(profile?.name||'Friend')}</strong><span>Incoming ${e(data.type||'audio')} call · Keep chatting while it rings</span></div><div class="incoming-call-actions"><button type="button" class="btn soft" data-action="decline-call">${ico('close',20)} Decline</button><button type="button" class="btn primary" data-action="accept-call">${ico('phone',19)} Answer</button></div>`;
-    root.append(banner);
-   }).catch(showError);
+ function closeOverlay(){
+  const previous=S.mediaReturn;
+  const wasViewer=S.modal?.kind==='image-viewer';
+  S.mediaReturn=null;
+  if(wasViewer&&S.mediaHistory){S.mediaHistory=false;history.back()}
+  if(wasViewer&&previous?.kind==='view-status')showModal('view-status',{uid:previous.uid});else showModal(null);
+ }
+ function openMediaViewer(path,name){
+  if(!path)return;
+  S.mediaReturn=S.modal?.kind==='view-status'?{kind:'view-status',uid:S.modal.uid}:null;
+  S.mediaHistory=true;
+  history.pushState({crodytoMediaViewer:true},'','#photo');
+  showModal('image-viewer',{path,name});
+ }
+ window.addEventListener('popstate',()=>{
+  if(S.modal?.kind==='image-viewer'){
+   const previous=S.mediaReturn;S.mediaHistory=false;S.mediaReturn=null;
+   if(previous?.kind==='view-status')showModal('view-status',{uid:previous.uid});else showModal(null);
   }
+ });
+ function hideIncomingBanner(){root.querySelector('#incoming-call-banner')?.remove();}
+ function showIncoming(data){
+  const caller=data.caller||data.from;
+  fetchProfile(caller).then(profile=>{
+   if(S.incoming?.callId!==data.callId)return;
+   hideIncomingBanner();
+   const banner=document.createElement('div');banner.id='incoming-call-banner';banner.className='incoming-call-banner';
+   banner.setAttribute('role','status');
+   banner.innerHTML=`<div class="incoming-call-avatar">${avatar(profile?.name||'Friend')}</div><div class="incoming-call-text"><strong>${e(profile?.name||'Friend')}</strong><span>Incoming ${e(data.type||'audio')} call · Keep chatting while it rings</span></div><div class="incoming-call-actions"><button type="button" class="btn soft" data-action="decline-call">${ico('close',20)} Decline</button><button type="button" class="btn primary" data-action="accept-call">${ico('phone',19)} Answer</button></div>`;
+   root.append(banner);
+  }).catch(showError);
+ }
  function handleCallEvent(event,details){
   if(event==='issue')toast(details.message,'error');
   if(event==='idle'){S.callState=null;$('call-host')?.replaceChildren();return;}
@@ -328,6 +362,17 @@ export function createUI(root,api,{demo=false}={}){
   host.querySelector('[data-action="toggle-mic"]')?.classList.toggle('active',!!details.muted);
   host.querySelector('[data-action="toggle-camera"]')?.classList.toggle('active',!!details.cameraOff);
   if(event==='ended')toast('Call ended');
+ }
+ async function saveMedia(path,name){
+  if(!path)throw Error('Media file is missing.');
+  const data=mediaCache.get(path)||await api.getMediaUrl(path);
+  if(!data||!data.startsWith('data:'))throw Error('Media could not be downloaded.');
+  const mime=data.slice(5,data.indexOf(';'))||'application/octet-stream';
+  const safe=safeFilename(name||'Crodyto-file').replace(/[\\/]+/g,'-')||'Crodyto-file';
+  const {FileSharer}=await import('@capgo/capacitor-file-sharer');
+  const directory=mime.startsWith('image/')?'pictures':mime.startsWith('video/')?'movies':mime.startsWith('audio/')?'music':'downloads';
+  await FileSharer.save({filename:safe,contentType:mime,base64Data:data,android:{saveDirectory:directory,relativePath:'Crodyto Chats'}});
+  toast('File saved to device');
  }
  async function uploadFile(file){if(!S.selected||S.uploading)return;
   const type=file?.type?.split('/')[0];if(!isAllowedMedia(file)){toast('Choose a supported image, video or audio file. Free plan file size is limited.','error');return;}
@@ -357,7 +402,8 @@ export function createUI(root,api,{demo=false}={}){
   const type=form.dataset.form,values=new FormData(form),button=form.querySelector('[type="submit"]');
   await action(button,async()=>{
    if(type==='password-login'){await api.signInPassword(String(values.get('email')||'').trim(),String(values.get('password')||''));}
-   if(type==='password-register'){await api.signUpPassword(String(values.get('email')||'').trim(),String(values.get('password')||''));}
+   if(type==='password-register'){const email=String(values.get('email')||'').trim();await api.startVerifiedSignup(email);S.otpEmail=email;S.loginStage='await-verification';authScreen();toast('Email verification link sent. Check your inbox.');}
+   if(type==='verified-password'){if(values.get('password')!==values.get('confirm'))throw Error('Passwords do not match.');await api.setInitialPassword(String(values.get('password')||''));onboarding();toast('Email verified and password saved.');}
    if(type==='send-otp'){const email=String(values.get('email')||'').trim();await api.requestOtp(email);S.otpEmail=email;S.otpStage='code';authScreen();toast('Check your inbox for the 6-digit code.');}
    if(type==='verify-otp'){const code=String(values.get('code')||'');await api.verifyOtp(S.otpEmail,code);}
    if(type==='create-profile'){await api.createProfile({name:values.get('name'),username:values.get('username')});await startSignedIn();}
@@ -400,7 +446,13 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='find-friend'){S.found=null;return showModal('add-friend')}
   if(kind==='new-group')return showModal('new-group');
   if(kind==='profile')return showModal('profile');
-  if(kind==='close-modal')return showModal(null);
+  if(kind==='close-modal')return closeOverlay();
+  if(kind==='view-media')return openMediaViewer(el.dataset.path,el.dataset.name);
+  if(kind==='save-media')return action(el,()=>saveMedia(el.dataset.path,el.dataset.name));
+  if(kind==='resend-signup-link')return action(el,async()=>{await api.startVerifiedSignup(S.otpEmail);toast('Verification link sent again.');});
+  if(kind==='back-to-login'){S.loginStage='login';authScreen();return}
+  if(kind==='send-existing-verification')return action(el,async()=>{await api.sendVerificationForExisting();toast('Verification email sent.');});
+  if(kind==='refresh-verification')return action(el,async()=>{const valid=await api.reloadVerification();if(!valid)throw Error('Email not verified yet.');await startSignedIn();});
   if(kind==='toggle-register'){S.loginStage=S.loginStage==='register'?'login':'register';S.otpEmail=String(root.querySelector('#signin-email')?.value||'');authScreen();return;}
   if(kind==='reset-password')return action(el,async()=>{const email=String(root.querySelector('#signin-email')?.value||'').trim();if(!email)throw Error('Enter your email address first.');await api.resetPassword(email);toast('If the account exists, a password reset email will arrive shortly.');});
   if(kind==='google-login')return action(el,()=>api.signInGoogle());
@@ -411,6 +463,8 @@ export function createUI(root,api,{demo=false}={}){
   });
   if(kind==='change-email'){S.otpStage='email';authScreen();return}
   if(kind==='resend-otp')return action(el,async()=>{await api.requestOtp(S.otpEmail);toast('Another code has been requested.');});
+  if(kind==='toggle-discovery')return action(el,async()=>{const enabled=!S.profile.discoverable;await api.setDiscovery(enabled);S.profile=await api.getProfile();S.profiles[S.me.uid]=S.profile;drawSidebar();toast(enabled?'Mutual friend suggestions enabled':'Mutual friend suggestions disabled');});
+  if(kind==='suggest-request')return action(el,async()=>{await api.friendRequest(uid);S.suggestions=S.suggestions.filter(s=>s.uid!==uid);drawSidebar();toast('Friend request sent!');});
   if(kind==='send-request')return action(el,async()=>{const result=await api.friendRequest(uid);showModal(null);toast(result.status==='already-friends'?'You are already friends.':result.status==='accepted'?'You are now friends!':'Friend request sent!')});
   if(kind==='accept-request'||kind==='decline-request')return action(el,async()=>{await api.respondFriendRequest(uid,kind==='accept-request');toast(kind==='accept-request'?'Friend added!':'Request declined')});
   if(kind==='chat-info')return showModal('chat-info');
@@ -435,7 +489,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='theme'){S.theme=S.theme==='dark'?'light':'dark';localStorage.setItem('crodyto-theme',S.theme);document.documentElement.dataset.theme=S.theme;drawSidebar();return}
   if(kind==='notifications')return action(el,async()=>{await api.registerNotifications();toast('Browser alerts enabled while this app is open (not background push)')});
   if(kind==='logout')return action(el,()=>api.signOut());
-  if(kind==='install'){const download=validApkUrl();if(download)window.location.assign(download);else toast('Android APK download is unavailable.');return}
+  if(kind==='install'){const url=validApkUrl();if(url)window.location.assign(url);else toast('Android APK unavailable.');return}
   if(kind==='call')return action(el,async()=>{if(demo)throw Error('Live calls require Firebase.');if(!canUseCalling())throw Error('Calls require HTTPS and microphone permissions.');await calling.start(S.selected,el.dataset.type)});
   if(kind==='accept-call')return action(el,async()=>{const incoming=S.incoming;if(!incoming)return;S.incoming=null;hideIncomingBanner();await calling.answer(incoming)});
   if(kind==='decline-call')return action(el,async()=>{const incoming=S.incoming;S.incoming=null;hideIncomingBanner();if(incoming)await api.endCall(incoming.chatId,incoming.callId)});
@@ -452,7 +506,7 @@ export function createUI(root,api,{demo=false}={}){
  });
  root.addEventListener('keydown',event=>{
   if(event.target.id==='message-input'&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('message-form')?.requestSubmit();}
-  if(event.key==='Escape'&&S.modal)showModal(null);
+  if(event.key==='Escape'&&S.modal)closeOverlay();
  });
  root.addEventListener('change',event=>{
   if(event.target.id==='media-file'){const file=event.target.files?.[0];if(file)uploadFile(file).catch(showError)}

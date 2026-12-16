@@ -25,14 +25,17 @@ service cloud.firestore {
   // remains available to preserve old usernames and previous conversations.
   match /users/{userId} {
    allow get, list: if signed();
-   allow create: if signed() && me() == userId && request.resource.data.uid == me()
+   allow create: if signed() && me() == userId && request.auth.token.email_verified == true && request.resource.data.uid == me()
      && request.resource.data.username is string && request.resource.data.username.size() >= 3
      && request.resource.data.username.size() <= 24;
    allow update: if signed() && me() == userId
      && request.resource.data.uid == resource.data.uid
      && request.resource.data.username == resource.data.username
+     && request.resource.data.get('discoverable',false) is bool
+     && request.resource.data.get('publicConnections',[]) is list
+     && request.resource.data.get('publicConnections',[]).size() <= 50
      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-      'name','bio','description','avatarPath','position','isSetupComplete','isOnline','lastSeen','updatedAt'
+      'name','bio','description','avatarPath','position','isSetupComplete','isOnline','lastSeen','updatedAt','discoverable','publicConnections'
      ]);
    allow delete: if false;
   }

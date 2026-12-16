@@ -22,12 +22,71 @@
 .status-viewer-title{display:flex;align-items:center;gap:13px;margin-bottom:20px}.status-viewer-title h2{margin:0 0 3px}.status-viewer-title p{margin:0;color:var(--muted);font-size:12px}.status-cards{display:flex;flex-direction:column;gap:15px;max-height:min(60dvh,680px);overflow-y:auto;padding:3px 4px 6px}.status-card{border:1px solid var(--border);background:var(--canvas);padding:16px;border-radius:18px;overflow:hidden}.status-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:11px}.status-card-head small,.status-card>small{font-size:11px;color:var(--muted)}.status-card-text{font-size:17px;font-weight:650;overflow-wrap:anywhere;white-space:normal;line-height:1.55;margin:10px 0 0}.status-attachment{display:block;width:100%;border-radius:14px;overflow:hidden;background:#0b1d34;min-height:140px}.status-attachment img,.status-attachment video{display:block;max-height:360px;width:100%;object-fit:contain}.status-cards+.btn{margin-top:15px}
 @media(max-width:560px){.status-welcome{min-height:50vh;padding:25px 15px}.status-welcome-actions{width:100%}.status-welcome-actions .btn{flex:1}.status-row{min-height:72px}}
 
-/* Mobile WebView polish and unobtrusive call banner */
+/* 2026 UX pass — small screens, responsive chat layout, and photo lightbox */
+html,body,#app{width:100%;max-width:100%;min-height:100%;overflow-x:hidden}
+.app-shell,.sidebar,.conversation,.chat-header,.chat-header-left,.chat-header-actions,.message-area,.composer,.settings-row,.settings-profile{min-width:0}
+.chat-heading{flex:1;overflow:hidden;max-width:100%}
+.chat-heading b,.chat-heading small{max-width:100%;display:block}
+.chat-header-actions{flex-shrink:0}
+.chat-header-left{flex:1}
+.settings-profile>div,.settings-row>span,.suggestion-details,.request-details{min-width:0}
+.settings-profile b,.settings-profile small,.settings-row small,.friend-row b,.friend-row small,.suggestion-details b,.suggestion-details small{overflow-wrap:anywhere}
+.auth-layout{grid-template-columns:minmax(0,1fr) minmax(0,.92fr)}
+.auth-card,.onboarding-box,.dialog{min-width:0;overflow-wrap:anywhere}
+.auth-alternatives{display:grid;gap:9px;padding-top:12px}
+.auth-alternatives p,.auth-alternatives small{font-size:12px;line-height:1.5;color:var(--muted)}
+.media-preview-btn{display:block;padding:0;border:0;background:transparent;color:inherit;max-width:100%;width:100%;text-align:left;cursor:zoom-in;border-radius:11px}
+.media-preview-btn img{width:100%;max-width:100%;height:auto;max-height:340px;object-fit:contain}
+.media-preview-btn:focus-visible{outline-offset:5px}
+.image-viewer-dialog{width:min(96vw,1100px);max-height:94dvh;padding:0;background:#0b1423;border-color:#29405f;color:white;overflow:hidden}
+.image-viewer-dialog .dialog-close{position:absolute;top:14px;right:14px;z-index:2;color:#fff;background:#31415fcc;min-width:44px;min-height:44px}
+.image-viewer-content{min-height:210px;max-height:94dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:50px 18px 16px}
+.image-viewer-content img{max-width:100%;width:auto;max-height:calc(94dvh - 110px);object-fit:contain;border-radius:8px}
+.image-viewer-content p{font-size:12px;color:#c6d8f3;margin:0;overflow-wrap:anywhere;text-align:center}
+.friend-suggestions{padding-top:19px;border-top:1px solid var(--border);margin-top:15px}
+.suggestions-note{font-size:11px;padding:0 13px;color:var(--muted);margin-bottom:10px}
+.suggestion-row{display:flex;align-items:center;gap:10px;min-width:0;padding:9px 11px;border-radius:13px;background:var(--canvas);margin:6px 0}
+.suggestion-row .avatar{width:42px;height:42px;flex:none}
+.suggestion-details{display:flex;flex:1;flex-direction:column;gap:5px;font-size:12px}
+.suggestion-details small{font-size:11px;color:var(--muted)}
+.suggestion-row .btn{flex:none;padding:8px 11px;font-size:12px}
+@media(max-width:1100px){.auth-layout{grid-template-columns:1fr}.auth-right{display:none}}
+@media(max-width:560px){
+ .auth-left{padding:16px clamp(14px,4vw,20px)}.auth-main{width:100%;padding:18px 0}
+ .auth-card{padding:20px 17px;border-radius:19px}
+ .auth-main h1{font-size:clamp(32px,10vw,42px);line-height:1.12}
+ .message-area{padding:14px 9px 18px}
+ .message-row .message-cluster{max-width:calc(100vw - 68px)}
+ .message-more{opacity:1;top:0;bottom:auto;right:0;left:auto;min-width:36px;min-height:36px;background:transparent}
+ .outgoing .message-more{right:0;left:auto}
+ .message-bubble{padding-right:35px;max-width:100%}
+ .attachment{min-width:0;max-width:100%}.attachment img,.attachment video{min-width:0;width:100%;max-width:100%;height:auto}
+ .attachment audio{max-width:100%;width:100%;min-width:0}.audio-attachment{min-width:0}
+ .composer-wrap{padding:8px 8px max(8px,env(safe-area-inset-bottom))}
+ .composer{gap:2px;min-width:0;padding:5px}
+ .compose-tool{min-width:38px;min-height:44px}.send-button{width:44px;height:44px}
+ .composer textarea{min-width:38px;font-size:16px}
+ .modal-backdrop{padding:10px}.dialog{max-width:100%;max-height:calc(100dvh - 20px);padding:23px 18px}
+ .image-viewer-dialog{padding:0;max-height:100dvh;width:100%;height:100dvh;border-radius:0}
+ .image-viewer-content{max-height:100dvh;height:100dvh;padding:54px 10px 20px}
+ .image-viewer-content img{max-height:calc(100dvh - 116px)}
+ .chat-header{gap:4px}.chat-heading{max-width:calc(100vw - 205px)}
+ .call-buttons{flex-wrap:wrap;justify-content:center}
+ .request-row{margin:0 2px 10px;padding:11px}
+}
+@media(max-width:350px){
+ .chat-header-left>.avatar{display:none}.chat-heading{max-width:calc(100vw - 148px)}
+ .compose-tool{min-width:35px}.send-button{width:40px}.composer textarea{padding-inline:3px}
+ .mobile-nav .rail-item{min-width:48px;padding-inline:5px}
+}
+@media(prefers-reduced-motion:reduce){.media-preview-btn,.image-viewer-dialog{scroll-behavior:auto}}
+
+/* Improved responsive usability and in-call handling */
 html,body,#app{max-width:100%;overscroll-behavior-x:none}
 .message-list{justify-content:flex-start}
 .message-list:before{content:'';margin-top:auto}
-.message-bubble,.message-cluster,.settings-row,.chat-heading,.request-details{min-width:0}
-.message-more{opacity:.85;min-width:44px;min-height:44px}
+.message-cluster,.message-bubble,.chat-header,.chat-heading,.request-details,.settings-row{min-width:0}
+.message-more{min-width:44px;min-height:44px}
 .incoming-call-banner{position:fixed;z-index:89;top:max(12px,env(safe-area-inset-top));right:16px;width:min(450px,calc(100vw - 24px));display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);box-shadow:0 16px 45px #07132360;color:var(--ink);padding:14px;border-radius:18px}
 .incoming-call-avatar .avatar{width:44px;height:44px}
 .incoming-call-text{min-width:0;flex:1;display:grid;gap:4px}
@@ -35,4 +94,6 @@ html,body,#app{max-width:100%;overscroll-behavior-x:none}
 .incoming-call-text span{font-size:11px;color:var(--muted)}
 .incoming-call-actions{display:flex;justify-content:flex-end;gap:8px;width:100%}
 .incoming-call-actions .btn{min-width:106px;min-height:44px}
+.save-viewed-media{margin-bottom:10px;min-height:44px}
+.attachment-save{display:inline-flex;align-items:center;gap:5px;border:0;background:var(--brand-soft);color:var(--brand);border-radius:10px;padding:9px 11px;font-size:12px;font-weight:700;min-height:44px;max-width:fit-content}
 @media(max-width:560px){.incoming-call-banner{top:max(8px,env(safe-area-inset-top));right:8px;width:calc(100vw - 16px)}.incoming-call-actions .btn{flex:1}.compose-tool{min-height:44px}.send-button{min-width:44px;min-height:44px}}
