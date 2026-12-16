@@ -27,6 +27,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Check test script syntax and database rules JSON before installing emulator
+        run: |
+          node --check test/rtdb-rules-emulator.mjs
+          node --input-type=module -e "import fs from 'node:fs';const d=JSON.parse(fs.readFileSync('database.rules.json','utf8'));if(!d.rules?.requests||!d.rules?.friends)process.exit(1);"
       - name: Install Firebase CLI and Rules Test SDK
         run: npm install --no-fund --no-save --legacy-peer-deps firebase-tools@latest @firebase/rules-unit-testing
       - name: Test Realtime Database security without production credentials
