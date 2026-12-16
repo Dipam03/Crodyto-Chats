@@ -109,10 +109,35 @@ service cloud.firestore {
      && request.resource.data.caller == me()
      && request.resource.data.callee in get(chatRef(chatId)).data.participants
      && request.resource.data.callee != me()
-     && request.resource.data.status == 'ringing';
+     && request.resource.data.status == 'ringing'
+     && !request.resource.data.keys().hasAny(['deliveredAt','answer','endReason']);
+    // Only the receiving user can confirm invite delivery, not the caller.
     allow update: if inChat(chatId)
      && (me() == resource.data.caller || me() == resource.data.callee)
-     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','answer','endedAt']);
+     && (
+      (me() == resource.data.callee
+       && resource.data.status == 'ringing'
+       && request.resource.data.status == 'ringing'
+       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveredAt'])
+       && request.resource.data.deliveredAt == request.time)
+      || (me() == resource.data.callee
+       && resource.data.status == 'ringing'
+       && request.resource.data.status == 'answered'
+       && request.resource.data.answer is string
+       && request.resource.data.answer.size() <= 30000
+       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','answer']))
+      || (resource.data.status in ['ringing','answered']
+       && request.resource.data.status == 'ended'
+       && request.resource.data.endedAt is number
+       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','endedAt','endReason'])
+       && (
+        (resource.data.status == 'answered' && request.resource.data.endReason == 'ended')
+        || (resource.data.status == 'ringing' && me() == resource.data.caller
+          && request.resource.data.endReason in ['cancelled','missed'])
+        || (resource.data.status == 'ringing' && me() == resource.data.callee
+          && request.resource.data.endReason in ['declined','busy'])
+       ))
+     );
     allow delete: if false;
     match /candidates/{candidateId} {
      allow read: if inChat(chatId);
