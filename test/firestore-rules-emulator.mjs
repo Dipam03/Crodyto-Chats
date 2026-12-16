@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,setDoc,updateDoc,addDoc,collection} from 'firebase/firestore';
+import {doc,getDoc,getDocs,setDoc,updateDoc,addDoc,collection,query,where,limit,orderBy} from 'firebase/firestore';
 const projectId='demo-crodyto-spark-test';
 const env=await initializeTestEnvironment({projectId,firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
 try{
@@ -24,6 +24,8 @@ try{
  await assertSucceeds(getDoc(doc(alice,'users','bob')));
  await assertFails(getDoc(doc(anon,'users','bob')));
  await assertSucceeds(getDoc(doc(bob,'chatRooms','legacyRoom')));
+ await assertSucceeds(getDocs(query(collection(alice,'chatRooms'),where('participants','array-contains','alice'),limit(200))));
+ await assertFails(getDocs(query(collection(eve,'chatRooms'),where('participants','array-contains','alice'),limit(200))));
  await assertFails(getDoc(doc(eve,'chatRooms','legacyRoom')));
  await assertSucceeds(addDoc(collection(alice,'chatRooms','legacyRoom','messages'),{
   senderId:'alice',text:'Hello Bob!',type:'text',timestamp:new Date()
@@ -32,7 +34,9 @@ try{
   senderId:'eve',text:'Eavesdrop',type:'text',timestamp:new Date()
  }));
  await assertSucceeds(getDoc(doc(bob,'crodytoStatuses','alice','items','story')));
+ await assertSucceeds(getDocs(query(collection(bob,'crodytoStatuses','alice','items'),where('visibleTo','array-contains','bob'))));
  await assertFails(getDoc(doc(eve,'crodytoStatuses','alice','items','story')));
+ await assertSucceeds(getDocs(query(collection(alice,'chatRooms','legacyRoom','messages'),orderBy('timestamp','desc'),limit(120))));
  await assertSucceeds(getDoc(doc(bob,'crodytoMedia','image1')));
  await assertFails(getDoc(doc(eve,'crodytoMedia','image1')));
  await assertSucceeds(setDoc(doc(alice,'friendRequests','5xalice_3xbob'),{
