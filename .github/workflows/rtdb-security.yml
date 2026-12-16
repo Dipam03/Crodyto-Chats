@@ -1,5 +1,11 @@
 name: Realtime Database security emulator
 on:
+  push:
+    branches: [main]
+    paths:
+      - database.rules.json
+      - test/rtdb-rules-emulator.mjs
+      - .github/workflows/rtdb-security.yml
   pull_request:
     paths:
       - database.rules.json
