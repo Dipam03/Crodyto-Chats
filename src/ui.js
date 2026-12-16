@@ -266,6 +266,49 @@ export function createUI(root,api,{demo=false}={}){
   if(S.search)all=all.filter(c=>(c.title||S.profiles[c.peerUid]?.name||'').toLowerCase().includes(S.search.toLowerCase()));
   return all.sort((a,b)=>Number(S.pins.has(b.chatId))-Number(S.pins.has(a.chatId))||(b.updatedAt||0)-(a.updatedAt||0));
  }
+ function callStatus(call){
+  if(call.status==='ringing')return call.caller===S.me.uid?'Calling…':'Incoming call';
+  if(call.status==='answered')return 'Connected';
+  const reason=call.endReason||'ended';
+  if(reason==='busy')return 'Busy';
+  if(reason==='declined')return 'Declined';
+  if(reason==='cancelled')return 'Cancelled';
+  if(reason==='missed'||reason==='timeout')return 'Missed';
+  return 'Ended';
+ }
+ function callDescription(call){
+  const kind=call.callType||call.type,label=kind==='video'?'Video call':'Audio call';
+  const peer=call.caller===S.me.uid?call.callee:call.caller;
+  const name=S.profiles[peer]?.name||S.inbox[call.chatId]?.title||'Contact';
+  return call.caller===S.me.uid?'You called '+name+' · '+label:name+' called you · '+label;
+ }
+ function allCallHistory(){
+  return Object.values(S.callHistory).flat().filter(x=>x&&x.callId&&S.inbox[x.chatId])
+   .sort((a,b)=>(b.at||0)-(a.at||0));
+ }
+ function callHistoryRow(call){
+  const peer=call.caller===S.me.uid?call.callee:call.caller,p=S.profiles[peer]||{};
+  return '<button type="button" class="call-history-row" data-action="open-call-chat" data-id="'+e(call.chatId)+'">'+avatar(p.name||'Contact',{path:p.avatarPath})+'<span class="call-history-copy"><b>'+e(p.name||S.inbox[call.chatId]?.title||'Contact')+'</b><small>'+ico(call.type==='video'?'video':'phone',15)+' '+e(call.caller===S.me.uid?'Outgoing':'Incoming')+' '+e(call.type==='video'?'video':'audio')+' · '+e(callStatus(call))+'</small></span><time>'+timeAgo(call.at)+'</time></button>';
+ }
+ function drawCallsMain(){
+  const main=$('conversation');if(!main)return;
+  const calls=allCallHistory();
+  main.innerHTML='<div class="calls-main"><div class="calls-main-icon">'+ico('phone',36)+'</div><h2>Call history</h2><p>'+(calls.length?'You have '+calls.length+' recorded calls. Select a call to open its conversation.':'Audio calls, video calls and missed calls will appear here when you start calling friends.')+'</p></div>';
+ }
+ function syncCallHistorySubscriptions(){
+  if(!api.watchCallHistory)return;
+  const directIds=new Set(Object.values(S.inbox).filter(c=>c?.kind==='direct'&&c.chatId).map(c=>c.chatId));
+  for(const [id,unsubscribe] of callHistorySubs)if(!directIds.has(id)){unsubscribe();callHistorySubs.delete(id);delete S.callHistory[id];}
+  for(const id of directIds)if(!callHistorySubs.has(id)){
+   const stop=api.watchCallHistory(id,(calls,err)=>{
+    if(err){console.warn('Call history unavailable for',id,err?.code||err?.message);return;}
+    S.callHistory[id]=calls||[];
+    if(S.tab==='calls'){drawSidebar();drawCallsMain();}
+    if(S.selected===id)drawMessages();
+   });
+   callHistorySubs.set(id,stop);
+  }
+ }
  function drawSidebar(){
   if(!shell||!$('sidebar-content'))return;
   const titles={home:'Home',chats:'Home',status:'Status',calls:'Calls',friends:'Friends',requests:'Requests',settings:'Settings'};
@@ -369,13 +412,15 @@ export function createUI(root,api,{demo=false}={}){
   return '<em>Attachment unavailable</em>';
  }
  function drawMessages(){const box=$('message-list');if(!box)return;const scroll=$('message-area');const shouldScroll=scroll&&scroll.scrollTop+scroll.clientHeight>=scroll.scrollHeight-170;
-  if(!S.messages.length){box.innerHTML=`<div class="empty-chat"><span>${ico('chat',32)}</span><h3>Start the conversation</h3><p>Say hello! Your messages will appear here.</p></div>`;return;}
-  let prevDay='';box.innerHTML=S.messages.map(m=>{
+  const timeline=[...S.messages,...(S.callHistory[S.selected]||[]).map(call=>({...call,id:'call-'+call.callId,callType:call.type,type:'call-history',sender:call.caller,at:call.at}))].sort((a,b)=>(a.at||0)-(b.at||0));
+  if(!timeline.length){box.innerHTML=`<div class="empty-chat"><span>${ico('chat',32)}</span><h3>Start the conversation</h3><p>Say hello! Your messages will appear here.</p></div>`;return;}
+  let prevDay='';box.innerHTML=timeline.map(m=>{
    const isMe=m.sender===S.me.uid,day=dateLabel(m.at),separator=day!==prevDay?`<div class="date-divider"><span>${e(day)}</span></div>`:'';prevDay=day;
+    if(m.type==='call-history')return `${separator}<div class="call-message" role="note"><span class="call-message-symbol">${ico(m.callType==='video'?'video':'phone',18)}</span><span><b>${e(callDescription(m))}</b><small>${e(callStatus(m))} · ${formatTime(m.at)}</small></span></div>`;
    const sender=S.profiles[m.sender]?.name||'Member',reactions=Object.entries(m.reactions||{}).map(([key,users])=>{const count=Object.values(users||{}).filter(Boolean).length;const emoji=decodeURIComponent(key);return count?`<button class="reaction ${users[S.me.uid]?'mine-reaction':''}" type="button" data-action="react" data-id="${e(m.id)}" data-emoji="${e(emoji)}">${e(emoji)} ${count}</button>`:''}).join('');
    const read=isMe&&Object.entries(S.receipts).some(([uid,at])=>uid!==S.me.uid&&Number(at)>=Number(m.at));
    return `${separator}<div class="message-row ${isMe?'outgoing':'incoming'}">${!isMe?avatar(sender,{path:S.profiles[m.sender]?.avatarPath}):''}<div class="message-cluster">${!isMe&&S.inbox[S.selected]?.kind==='group'?`<span class="message-sender">${e(sender)}</span>`:''}<div class="message-bubble ${m.type==='deleted'?'deleted':''}">${m.statusReply&&m.type!=='deleted'?`<div class="status-reply-quote">${ico('status',15)}<span><b>Reply to ${isMe?'their':'your'} status</b><small>${e(m.statusReply.preview||'Shared status')}</small></span></div>`:''}${m.type==='deleted'?`<span class="deleted-text">${ico('info',15)} Message deleted</span>`:m.type==='sticker'?`<span class="sticker-message" role="img" aria-label="Sticker">${e(m.text||'💚')}</span>`:m.type==='text'?`<span class="message-text">${e(m.text||'').replace(/\n/g,'<br>')}</span>`:renderAttachment(m)}${['image','video','audio'].includes(m.type)&&m.text?`<span class="media-caption">${e(m.text)}</span>`:''}<div class="message-meta"><span>${formatTime(m.at)}${m.editedAt?' · edited':''}</span>${isMe?`<span class="read-ticks" aria-label="${read?'Read':'Sent'}">${ico(read?'checks':'check',15)}</span>`:''}</div></div>${m.type!=='deleted'?`<button class="message-more" type="button" data-action="message-actions" data-id="${e(m.id)}" aria-label="Message options">${ico('dots',17)}</button>`:''}<div class="reactions">${reactions}</div></div></div>`;
-  }).join('');if(shouldScroll||S.messages.length<=5)requestAnimationFrame(()=>{if(scroll&&scroll.isConnected)scroll.scrollTop=scroll.scrollHeight});
+  }).join('');if(shouldScroll||timeline.length<=5)requestAnimationFrame(()=>{if(scroll&&scroll.isConnected)scroll.scrollTop=scroll.scrollHeight});
   resolveMedia(box);fillAvatars(box);
  }
  function updateTyping(){const elt=$('typing-indicator');if(!elt)return;const active=Object.entries(S.typing).some(([uid,at])=>uid!==S.me.uid&&Number(at)>Date.now()-6500);elt.hidden=!active;if(active)elt.innerHTML=`<div class="typing-dots"><i></i><i></i><i></i></div><span>Someone is typing…</span>`;drawMainHeader()}
