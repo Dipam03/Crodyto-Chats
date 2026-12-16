@@ -60,6 +60,42 @@ try{
  await assertFails(bob.ref('profiles/alice').update({name:'Hacked'}));
  await assertFails(anon.ref('usernames/newhandle').set('eve'));
  await assertFails(alice.ref('otp/secret').once('value'));
+
+ // End-to-end rules for signup, friend acceptance, membership, calls, media and groups.
+ const charlie=env.authenticatedContext('charlie').database();
+ await assertSucceeds(charlie.ref('usernames/charlie').set('charlie'));
+ await assertSucceeds(charlie.ref('profiles/charlie').set({uid:'charlie',name:'Charlie',username:'charlie',createdAt:Date.now()}));
+ await assertFails(eve.ref('usernames/charlie').set('eve'));
+ await assertFails(charlie.ref('profiles/alice').update({name:'Hacked'}));
+ await assertSucceeds(charlie.ref('requests/alice/charlie').set({uid:'charlie',name:'Charlie',username:'charlie',at:Date.now()}));
+ await assertSucceeds(alice.ref('chats/direct2').set({kind:'direct',createdBy:'alice',createdAt:Date.now(),updatedAt:Date.now()}));
+ await assertSucceeds(alice.ref('members/direct2/alice').set(true));
+ await assertSucceeds(alice.ref('members/direct2/charlie').set(true));
+ await assertSucceeds(alice.ref('friends/alice/charlie').set({chatId:'direct2',since:Date.now()}));
+ await assertSucceeds(alice.ref('friends/charlie/alice').set({chatId:'direct2',since:Date.now()}));
+ await assertSucceeds(alice.ref('userChats/alice/direct2').set({chatId:'direct2',kind:'direct',peerUid:'charlie',updatedAt:Date.now()}));
+ await assertSucceeds(alice.ref('userChats/charlie/direct2').set({chatId:'direct2',kind:'direct',peerUid:'alice',updatedAt:Date.now()}));
+ await assertSucceeds(alice.ref('requests/alice/charlie').remove());
+ await assertSucceeds(charlie.ref('messages/direct2/m1').set({sender:'charlie',type:'text',text:'hi',at:Date.now()}));
+ await assertSucceeds(alice.ref('messages/direct2/m1').once('value'));
+ await assertFails(eve.ref('messages/direct2/m2').set({sender:'eve',type:'text',text:'spy',at:Date.now()}));
+ await assertSucceeds(alice.ref('chats/group1').set({kind:'group',title:'Friends',createdBy:'alice',createdAt:Date.now(),updatedAt:Date.now()}));
+ await assertSucceeds(alice.ref('members/group1/alice').set(true));
+ await assertSucceeds(alice.ref('members/group1/bob').set(true));
+ await assertSucceeds(alice.ref('members/group1/charlie').set(true));
+ await assertFails(eve.ref('members/group1/eve').set(true));
+ await assertSucceeds(alice.ref('userChats/charlie/group1').set({chatId:'group1',kind:'group',title:'Friends',updatedAt:Date.now()}));
+ await assertSucceeds(alice.ref('crodytoMedia/photo1').set({owner:'alice',purpose:'chat',chatId:'direct1',mime:'image/png',size:3,data:'AAAA',at:Date.now()}));
+ await assertSucceeds(bob.ref('crodytoMedia/photo1').once('value'));
+ await assertFails(eve.ref('crodytoMedia/photo1').once('value'));
+ const call={chatId:'direct2',caller:'charlie',callee:'alice',type:'audio',status:'ringing',offer:'test-sdp',at:Date.now(),expiresAt:Date.now()+80000};
+ await assertSucceeds(charlie.ref('calls/direct2/call1').set(call));
+ await assertSucceeds(charlie.ref('userCalls/alice/call1').set({chatId:'direct2',callId:'call1',caller:'charlie',callee:'alice',type:'audio',status:'ringing',expiresAt:call.expiresAt}));
+ await assertSucceeds(alice.ref('calls/direct2/call1/deliveredAt').set(Date.now()));
+ await assertSucceeds(alice.ref('calls/direct2/call1').update({answer:'test-answer',status:'answered'}));
+ await assertSucceeds(charlie.ref('calls/direct2/call1').update({status:'ended',endReason:'ended',endedAt:Date.now()}));
+ await assertSucceeds(charlie.ref('userCalls/alice/call1').remove());
+
  assert(true);
  console.log('PASS Realtime Database emulator: chats, receipts, privacy, blocked user, no impersonation');
 }finally{await env.cleanup()}
