@@ -207,7 +207,7 @@ export function createUI(root,api,{demo=false}={}){
    <button class="settings-row" data-action="notifications">${ico('bell')}<span><b>Push notifications</b><small>Enable browser alerts</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="toggle-discovery">${ico('users')}<span><b>Mutual friend suggestions</b><small>${S.profile.discoverable?'On · Friends can suggest you':'Off · Your connections stay private'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="blocked-list">${ico('shield')}<span><b>Blocked users</b><small>Manage who can contact you</small></span>${ico('arrow',17)}</button>
-   <button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Android app (.apk)</small></span>${ico('arrow',17)}</button>
+   <button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Crodyto Chats for Android (.apk)</small></span>${ico('arrow',17)}</button>
    <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
    <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Auth and Firestore rules protect access.</div></div>`;
   }
@@ -489,7 +489,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='theme'){S.theme=S.theme==='dark'?'light':'dark';localStorage.setItem('crodyto-theme',S.theme);document.documentElement.dataset.theme=S.theme;drawSidebar();return}
   if(kind==='notifications')return action(el,async()=>{await api.registerNotifications();toast('Browser alerts enabled while this app is open (not background push)')});
   if(kind==='logout')return action(el,()=>api.signOut());
-  if(kind==='install'){const url=validApkUrl();if(url)window.location.assign(url);else toast('Android APK unavailable.');return}
+  if(kind==='install'){const download=validApkUrl();if(download)window.location.assign(download);else toast('Android APK unavailable.');return}
   if(kind==='call')return action(el,async()=>{if(demo)throw Error('Live calls require Firebase.');if(!canUseCalling())throw Error('Calls require HTTPS and microphone permissions.');await calling.start(S.selected,el.dataset.type)});
   if(kind==='accept-call')return action(el,async()=>{const incoming=S.incoming;if(!incoming)return;S.incoming=null;hideIncomingBanner();await calling.answer(incoming)});
   if(kind==='decline-call')return action(el,async()=>{const incoming=S.incoming;S.incoming=null;hideIncomingBanner();if(incoming)await api.endCall(incoming.chatId,incoming.callId)});

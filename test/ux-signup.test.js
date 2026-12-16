@@ -37,6 +37,6 @@ test('image viewer opens media fullscreen, with back and Escape navigation',()=>
 });
 test('Settings Install app points to a published Android APK',()=>{
  assert.match(ui,/https:\/\/github\.com\/Dipam03\/Crodyto-Chats\/releases\/download\/android-debug-latest\/Crodyto-Chats-debug\.apk/);
- assert.match(ui,/if\(kind==='install'\).*window\.location\.assign\(url\)/);
+ assert.match(ui,/if\(kind==='install'\).*window\.location\.assign\(download\)/);
  assert.doesNotMatch(ui,/data-action="apk"/);
 });
