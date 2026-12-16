@@ -6,6 +6,7 @@ import './chat-extras.css';
 import './mobile-composer.css';
 import './desktop-fullscreen.css';
 import {createUI} from './ui.js';
+import {Capacitor} from '@capacitor/core';
 // Keep the chat composer visible above the mobile virtual keyboard.
 function syncMobileViewport(){
  if(window.innerWidth>560)return;
@@ -25,4 +26,5 @@ try {
   console.error(error);
   mount.innerHTML='<main class="boot-error"><h1>Could not start Crodyto Chats</h1><p>Verify Firebase Authentication and Realtime Database permissions. Your data has not been deleted.</p><button onclick="location.reload()">Retry</button><p><a href="?demo=1">Preview the interface without Firebase</a></p></main>';
 }
-if('serviceWorker' in navigator && import.meta.env?.PROD && !demo)navigator.serviceWorker.register('./sw.js').catch(console.warn);
+// The bundled Android app already ships its own assets; a web Service Worker can keep stale APK code alive.
+if('serviceWorker' in navigator && import.meta.env?.PROD && !demo && !Capacitor.isNativePlatform())navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(console.warn);
