@@ -27,10 +27,20 @@ if ($LASTEXITCODE -ne 0) { throw 'Functions npm install failed.' }
 
 $update = Read-Host 'Do you need to CREATE or UPDATE Firebase secrets now? Type YES, otherwise type NO'
 if ($update -eq 'YES') {
-  Write-Host 'Secret 1/3: OTP_SECRET — paste a long random value (at least 32 characters) at the secure prompt.'
-  Write-Host 'Generate one in ANOTHER terminal: node -e "console.log(require(''crypto'').randomBytes(48).toString(''hex''))"'
-  & firebase functions:secrets:set OTP_SECRET --project $project
-  if ($LASTEXITCODE -ne 0) { throw 'Failed to set OTP_SECRET.' }
+  Write-Host 'Secret 1/3: Generating a random OTP_SECRET locally; value will not be printed.'
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $randomBytes = New-Object byte[] 48
+  try { $rng.GetBytes($randomBytes) } finally { $rng.Dispose() }
+  $randomSecret = [BitConverter]::ToString($randomBytes).Replace('-', '').ToLowerInvariant()
+  $secretFile = [System.IO.Path]::GetTempFileName()
+  try {
+    [System.IO.File]::WriteAllText($secretFile, $randomSecret, (New-Object System.Text.UTF8Encoding($false)))
+    & firebase functions:secrets:set OTP_SECRET --data-file $secretFile --project $project
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to set OTP_SECRET.' }
+  } finally {
+    Remove-Item -LiteralPath $secretFile -Force -ErrorAction SilentlyContinue
+    $randomSecret = $null
+  }
 
   Write-Host 'Secret 2/3: RESEND_API_KEY — paste your Resend key directly into the secure prompt.'
   & firebase functions:secrets:set RESEND_API_KEY --project $project
