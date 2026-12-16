@@ -4,6 +4,22 @@ service cloud.firestore {
   function signed() { return request.auth != null; }
   function me() { return request.auth.uid; }
   function chatRef(id) { return /databases/$(database)/documents/chatRooms/$(id); }
+  function statusRef(owner,id) { return /databases/$(database)/documents/crodytoStatuses/$(owner)/items/$(id); }
+  function resharePermitted() {
+   let owner=request.resource.data.resharedFromOwner;
+   let origin=request.resource.data.resharedFromStatus;
+   let p=statusRef(owner,origin);
+   return owner is string && origin is string && owner != me()
+    && exists(p)
+    && get(p).data.get('allowReshare',false) == true
+    && get(p).data.get('audience','friends') == 'friends'
+    && get(p).data.expiresAt > request.time.toMillis()
+    && me() in get(p).data.visibleTo
+    && request.resource.data.visibleTo.hasOnly(get(p).data.visibleTo)
+    && request.resource.data.text == get(p).data.text
+    && request.resource.data.get('path','') == get(p).data.get('path','')
+    && request.resource.data.type == get(p).data.type;
+  }
   function inChat(id) {
    return signed() && exists(chatRef(id)) && me() in get(chatRef(id)).data.participants;
   }
@@ -182,6 +198,20 @@ service cloud.firestore {
     && request.resource.data.reason.size() <= 500;
    allow read, update, delete: if false;
   }
+  // Close-friends / audience preferences are *not* stored in public user profiles.
+  match /crodytoPrivacy/{owner} {
+   allow get: if signed() && me() == owner;
+   allow create, update: if signed() && me() == owner
+    && request.resource.data.keys().hasOnly(['audience','closeFriends','selectedFriends'])
+    && request.resource.data.audience in ['friends','close','selected']
+    && request.resource.data.closeFriends is list
+    && request.resource.data.selectedFriends is list
+    && request.resource.data.closeFriends.size() <= 100
+    && request.resource.data.selectedFriends.size() <= 100
+    && request.resource.data.closeFriends.hasOnly(request.resource.data.closeFriends)
+    && request.resource.data.selectedFriends.hasOnly(request.resource.data.selectedFriends);
+   allow list, delete: if false;
+  }
   match /crodytoStatuses/{owner}/items/{statusId} {
    allow get, list: if signed() && (me() == owner || me() in resource.data.visibleTo);
    allow create: if signed() && me() == owner
@@ -190,9 +220,41 @@ service cloud.firestore {
     && request.resource.data.visibleTo.size() <= 200
     && request.resource.data.text is string
     && request.resource.data.text.size() <= 550
-    && request.resource.data.expiresAt <= request.time.toMillis() + 86460000;
+    && request.resource.data.expiresAt <= request.time.toMillis() + 86460000
+    && request.resource.data.get('allowReshare',false) is bool
+    && request.resource.data.get('audience','friends') in ['friends','close','selected','reshared']
+    && (request.resource.data.get('audience','friends') == 'friends'
+      || request.resource.data.get('allowReshare',false) == false)
+    && (
+      (!request.resource.data.keys().hasAny(['resharedFromOwner','resharedFromStatus'])
+       && request.resource.data.get('audience','friends') != 'reshared')
+      || (request.resource.data.keys().hasAll(['resharedFromOwner','resharedFromStatus'])
+       && request.resource.data.get('audience','friends') == 'reshared'
+       && request.resource.data.get('allowReshare',false) == false
+       && resharePermitted())
+    );
    allow delete: if signed() && me() == owner;
    allow update: if false;
+   match /likes/{liker} {
+    allow get, list: if canSeeStatus(owner,statusId);
+    allow create: if canSeeStatus(owner,statusId) && me() == liker
+     && request.resource.data.uid == me()
+     && request.resource.data.keys().hasOnly(['uid','at'])
+     && request.resource.data.at is number;
+    allow delete: if canSeeStatus(owner,statusId) && me() == liker;
+    allow update: if false;
+   }
+   match /comments/{commentId} {
+    allow get, list: if canSeeStatus(owner,statusId);
+    allow create: if canSeeStatus(owner,statusId)
+     && request.resource.data.author == me()
+     && request.resource.data.text is string
+     && request.resource.data.text.size() >= 1
+     && request.resource.data.text.size() <= 350
+     && request.resource.data.keys().hasOnly(['author','text','at']);
+    allow delete: if signed() && (me() == resource.data.author || me() == owner);
+    allow update: if false;
+   }
   }
   match /crodytoStatusViews/{owner}/seen/{viewId} {
    allow read: if signed() && me() == owner;
