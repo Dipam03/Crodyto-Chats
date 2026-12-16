@@ -601,6 +601,15 @@ export async function createService(){
    });
    return()=>{stop();set(node,{state:'offline',at:serverTimestamp()}).catch(()=>{})};
   },
+  // Read call records from the existing per-chat Firebase calls node.
+  // The same source powers the Calls tab and chat timeline; no duplicate writes.
+  watchCallHistory:(chatId,cb)=>onValue(at('calls',chatId),snap=>{
+   const records=Object.entries(cleanObject(snap.val())).map(([id,call])=>({
+    id,callId:id,chatId,...call
+   })).filter(call=>call.caller===mine()||call.callee===mine())
+    .sort((a,b)=>(b.at||0)-(a.at||0));
+   cb(records);
+  },err=>cb(null,err)),
   watchIncomingCalls:cb=>watch(['userCalls',mine()],cb),
   acknowledgeCall:async(chatId,callId)=>{
    const c=await read('calls',chatId,callId);
