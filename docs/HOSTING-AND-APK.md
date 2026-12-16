@@ -34,12 +34,19 @@ firebase deploy --only hosting
 
 `firebase.json` serves `dist/` with an SPA fallback. The Firebase Hosting domain is HTTPS, suitable for PWA and browser notifications (with their other prerequisites).
 
-## Install Now / Install App — what actually happens
+## Install app → download Android APK
 
-- **Install App:** The browser can show a PWA installation prompt on supported devices. On iOS Safari, users usually choose **Share → Add to Home Screen**; there is no generic programmable install prompt.
-- **Android APK download:** `VITE_ANDROID_APK_URL` can point to a **real, signed APK** hosted at an HTTPS URL. The app shows a separate APK download button. Clicking downloads the APK; **Android always requires user consent** to install it, and may require the user to permit installation from that source.
-- **An APK cannot run on Windows, macOS, Linux or iOS.** Desktop users install the PWA through their compatible browser, and iOS builds require Xcode/macOS and Apple signing.
-- This source ZIP does **not** contain a compiled or signed APK or IPA.
+In Settings, **Install app** downloads the real Android **debug testing APK** directly from GitHub Releases:
+
+https://github.com/Dipam03/Crodyto-Chats/releases/download/android-debug-latest/Crodyto-Chats-debug.apk
+
+The APK is built by `.github/workflows/android-apk.yml` from the current Vite app using Capacitor 8 and Android Gradle, uploaded as a GitHub Actions artifact and published to the `android-debug-latest` release. A new build updates the download asset when web code changes.
+
+**Important:** This is a *debug-signed testing build*, not a production-signed Android Play Store release. Android requires the user to approve sideload installation. If upgrading a previous build fails with a signature mismatch, uninstall the previous **testing app** before installing the updated debug APK; preserve any local app-only data first. A stable production signature requires a protected release signing key and device testing. iPhones cannot install an Android APK.
+
+The GitHub Pages website stays `https://dipam03.github.io/Crodyto-Chats/`. The APK embeds the same frontend, connected to the same Firebase project. Real sign-in, microphone/camera access, push notifications, and WebRTC calls must be tested on physical devices before public release. APK packaging does not override Firebase security rules or enable a paid Firebase plan.
+
+To override the APK link for your *own properly signed production build*, set `VITE_ANDROID_APK_URL` to the verified HTTPS APK URL at build time.
 
 ## Android project and APK (on Windows)
 

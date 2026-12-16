@@ -44,7 +44,7 @@ const avatar=(name,opts={})=>`<span class="avatar ${opts.large?'avatar-lg':''} $
 const button=(text,action,kind='secondary',attrs='')=>`<button type="button" class="btn ${kind}" data-action="${action}" ${attrs}>${text}</button>`;
 const brand=()=>`<div class="brand-mark" aria-hidden="true"><span>C</span></div>`;
 const dateLabel=at=>new Date(at||Date.now()).toLocaleDateString([],{month:'short',day:'numeric'});
-const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'';try{const p=new URL(url);return p.protocol==='https:'?p.href:'';}catch{return ''}};
+const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'https://github.com/Dipam03/Crodyto-Chats/releases/download/android-debug-latest/Crodyto-Chats-debug.apk';try{const p=new URL(url);return p.protocol==='https:'?p.href:'';}catch{return ''}};
 
 export function createUI(root,api,{demo=false}={}){
  const S={me:null,profile:null,tab:'chats',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,otpEmail:'',otpStage:'email',loginStage:'login',pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,theme:localStorage.getItem('crodyto-theme')||'light',active:false};
@@ -188,8 +188,7 @@ export function createUI(root,api,{demo=false}={}){
    <div class="settings-label">PREFERENCES</div><button class="settings-row" data-action="theme">${ico(S.theme==='dark'?'sun':'moon')}<span><b>Appearance</b><small>${S.theme==='dark'?'Dark mode':'Light mode'}</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="notifications">${ico('bell')}<span><b>Push notifications</b><small>Enable browser alerts</small></span>${ico('arrow',17)}</button>
    <button class="settings-row" data-action="blocked-list">${ico('shield')}<span><b>Blocked users</b><small>Manage who can contact you</small></span>${ico('arrow',17)}</button>
-   <button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Add to your device</small></span>${ico('arrow',17)}</button>
-   ${validApkUrl()?`<button class="settings-row" data-action="apk">${ico('download')}<span><b>Android APK</b><small>Download signed Android build</small></span>${ico('arrow',17)}</button>`:''}
+   <button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Crodyto Chats for Android (.apk)</small></span>${ico('arrow',17)}</button>
    <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
    <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Auth and Firestore rules protect access.</div></div>`;
   }
@@ -422,8 +421,7 @@ export function createUI(root,api,{demo=false}={}){
   if(kind==='theme'){S.theme=S.theme==='dark'?'light':'dark';localStorage.setItem('crodyto-theme',S.theme);document.documentElement.dataset.theme=S.theme;drawSidebar();return}
   if(kind==='notifications')return action(el,async()=>{await api.registerNotifications();toast('Browser alerts enabled while this app is open (not background push)')});
   if(kind==='logout')return action(el,()=>api.signOut());
-  if(kind==='install'){if(installPrompt){await installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;}else{toast(/iP(hone|ad|od)/.test(navigator.userAgent)?'On iPhone: Safari → Share → Add to Home Screen.':'In Chrome/Edge: open the browser menu and choose Install app.');}return}
-  if(kind==='apk'&&validApkUrl())return window.open(validApkUrl(),'_blank','noopener,noreferrer');
+  if(kind==='install'){const download=validApkUrl();if(download)window.location.assign(download);else toast('Android APK download is unavailable.');return}
   if(kind==='call')return action(el,async()=>{if(demo)throw Error('Live calls require Firebase.');if(!canUseCalling())throw Error('Calls require HTTPS and microphone permissions.');await calling.start(S.selected,el.dataset.type)});
   if(kind==='accept-call')return action(el,async()=>{const incoming=S.incoming;S.incoming=null;showModal(null);await calling.answer(incoming)});
   if(kind==='decline-call')return action(el,async()=>{const incoming=S.incoming;S.incoming=null;showModal(null);if(incoming)await api.endCall(incoming.chatId,incoming.callId)});
