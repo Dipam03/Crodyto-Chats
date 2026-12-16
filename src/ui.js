@@ -60,7 +60,7 @@ const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'https:/
 const ORIGINAL_STICKERS=['🐻','🐱','🐼','🐸','🐶','🦊','🐧','🐰','🥳','😎','😍','😂','🥹','😭','😴','🤩','🫶','💚','💙','✨','🎉','💯','🔥','🚀'];
 
 export function createUI(root,api,{demo=false}={}){
- const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,foundStatus:'none',otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,pendingMedia:null,uploading:false,uploadProgress:0,incoming:null,callState:null,callHistory:{},statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},statusActivity:{likes:{},comments:{}},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
+ const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,foundStatus:'none',otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,suggestionsLoaded:false,suggestionsError:'',mediaReturn:null,mediaHistory:false,pendingAvatar:null,pendingMedia:null,uploading:false,uploadProgress:0,incoming:null,callState:null,callHistory:{},statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},statusActivity:{likes:{},comments:{}},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
  let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],callHistorySubs=new Map(),installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null,busyInviteIds=new Set(),handledInviteIds=new Set();
  document.documentElement.dataset.theme=S.theme;
   document.documentElement.dataset.accent=S.accent;
@@ -91,7 +91,7 @@ export function createUI(root,api,{demo=false}={}){
   }
  });
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){clearPendingMedia();extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);for(const off of callHistorySubs.values())off();callHistorySubs.clear();clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.callHistory={};S.profiles={};S.statusEngagement={};S.statusActivity={likes:{},comments:{}};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.found=null;S.foundStatus='none';S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
+ function cleanup(){clearPendingMedia();extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);for(const off of callHistorySubs.values())off();callHistorySubs.clear();clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.callHistory={};S.profiles={};S.statusEngagement={};S.statusActivity={likes:{},comments:{}};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.suggestionsLoaded=false;S.suggestionsError='';S.found=null;S.foundStatus='none';S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -141,7 +141,7 @@ export function createUI(root,api,{demo=false}={}){
    }
    api.getStatusPrivacy?.().then(p=>{S.statusPrivacy=p;drawSidebar()}).catch(err=>console.warn('Status privacy not loaded',err?.code||err?.message));
    unsubs.push(api.watchInbox((data,err)=>{if(err)return showError(err);S.inbox=data||{};syncCallHistorySubscriptions();drawSidebar();drawMainHeader()}));
-   unsubs.push(api.watchFriends((data,err)=>{if(err)return showError(err);S.friends=data||{};syncFriendProfiles();refreshStatusSubscriptions();drawSidebar();if(S.tab==='friends')refreshSuggestions()}));
+   unsubs.push(api.watchFriends((data,err)=>{if(err)return showError(err);S.friends=data||{};syncFriendProfiles();refreshStatusSubscriptions();drawSidebar();api.syncDiscoveryConnections?.().catch(err=>console.warn('Friend discovery sync:',err?.code||err?.message));if(S.tab==='friends')refreshSuggestions()}));
    unsubs.push(api.watchRequests((data,err)=>{if(err)return showError(err);S.requests=data||{};drawSidebar();updateNavBadges()}));
    unsubs.push(api.watchBlocked((data,err)=>{if(err)return showError(err);S.blocked=data||{};if(S.modal?.kind==='blocked-list')showModal('blocked-list');for(const uid of Object.keys(S.blocked))fetchProfile(uid);}));
    unsubs.push(api.watchIncomingCalls((data,err)=>{
@@ -218,15 +218,17 @@ export function createUI(root,api,{demo=false}={}){
     <div class="rail-bottom"><button type="button" class="rail-item desktop-fullscreen-button" data-action="toggle-fullscreen" aria-label="Enter fullscreen" title="Enter fullscreen" aria-pressed="false">${ico('expand',22)}</button><button class="rail-avatar" data-action="account-menu" aria-label="My profile and settings">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button></div></nav>
     <aside class="sidebar"><header class="sidebar-header"><div><div class="sidebar-kicker"><span class="brand-signal" aria-hidden="true"></span>CRODYTO CHATS</div><h1 id="sidebar-title">Chats</h1></div><div class="header-tools"><button type="button" class="profile-inline profile-sidebar" data-action="account-menu" aria-label="My profile and privacy">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button></div></header><div id="sidebar-search-area"></div><div class="sidebar-content" id="sidebar-content"></div><div class="sidebar-foot"><div class="user-mini">${avatar(S.profile.name,{path:S.profile.avatarPath})}<span><b>${e(S.profile.name)}</b><small>@${e(S.profile.username)}</small></span></div><button type="button" class="icon-button" title="Profile and settings" aria-label="Profile and settings" data-action="account-menu">${ico('settings')}</button></div></aside>
     <main class="conversation" id="conversation"></main>
+    <button type="button" id="home-add-friend" class="home-add-friend-fab" data-action="find-friend" title="Add friends and see friend suggestions" aria-label="Add friends and discover friends of friends" hidden>${ico('plus',29)}</button>
     <button type="button" class="profile-floating" data-action="account-menu" title="My profile and privacy" aria-label="My profile and privacy">${avatar(S.profile.name,{path:S.profile.avatarPath})}</button>
     <nav class="mobile-nav" aria-label="Mobile navigation">${navBtn('home','chats','Home')}${navBtn('status','status','Status')}${navBtn('phone','calls','Calls')}</nav>
     <div id="modal-host"></div><div id="call-host"></div>
   </div>${demo?'<div class="preview-banner">Preview mode · Sample conversations only · <a href="./">Live app</a></div>':''}`;
-  drawSidebar();drawMain();updateNavBadges();fillAvatars(root);
+  drawSidebar();drawMain();updateNavBadges();updateHomeFab();fillAvatars(root);
   if(!history.state?.crodytoScreen)history.replaceState({...history.state,crodytoScreen:'home'},'');
  }
  function navBtn(icon,tab,label){return `<button class="rail-item ${S.tab===tab?'active':''}" data-action="tab" data-tab="${tab}" aria-label="${label}" title="${label}">${ico(icon,22)}<span>${label}</span>${tab==='requests'?'<i class="nav-dot" hidden></i>':''}</button>`;}
  function updateNavBadges(){root.querySelectorAll('.rail-item[data-tab="requests"] .nav-dot').forEach(x=>x.hidden=!Object.keys(S.requests).length)}
+ function updateHomeFab(){const button=$('home-add-friend');if(button)button.hidden=S.tab!=='chats'||Boolean(S.selected)}
  function leaveChat(){
   clearPendingMedia();
   extras.close();
@@ -235,7 +237,7 @@ export function createUI(root,api,{demo=false}={}){
   if(previous)api.setTyping(previous,false).catch(()=>{});
   unlisten(chatSubs);
   S.selected=null;S.messages=[];S.members={};S.chatMeta={};S.receipts={};S.typing={};S.presence=null;
-  root.querySelector('.app-shell')?.classList.remove('mobile-chat');
+  root.querySelector('.app-shell')?.classList.remove('mobile-chat');updateHomeFab();
  }
  function setTab(tab,{record=true}={}){
   if(tab==='home')tab='chats';
@@ -244,17 +246,35 @@ export function createUI(root,api,{demo=false}={}){
   if(changed&&S.selected)leaveChat();
   S.tab=tab;S.search='';
   root.querySelectorAll('.rail-item').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
-  drawSidebar();root.querySelector('.app-shell')?.classList.remove('mobile-chat');drawMain();
+  drawSidebar();root.querySelector('.app-shell')?.classList.remove('mobile-chat');drawMain();updateHomeFab();
   if(tab==='friends')refreshSuggestions();
   if(changed&&record&&shell)history.pushState({crodytoScreen:'tab',tab},'');
  }
+ function friendSuggestionMarkup(){
+  const candidates=S.suggestions.filter(person=>person.uid!==S.me?.uid&&!S.friends[person.uid]&&!S.blocked[person.uid]);
+  if(S.suggestionsBusy&&!S.suggestionsLoaded)return '<p class="mutual-suggestion-empty" role="status">Finding friends of friends…</p>';
+  if(S.suggestionsError)return '<p class="mutual-suggestion-empty" role="alert">'+e(S.suggestionsError)+'</p>';
+  if(!candidates.length)return '<p class="mutual-suggestion-empty">No mutual-friend suggestions yet. Your friends and suggested people can enable <b>Mutual friend suggestions</b> in Profile → Settings. You can always search by username.</p>';
+  return '<div class="mutual-suggestion-list">'+candidates.map(p=>{
+   const count=Math.max(0,Number(p.mutualCount)||0),state=p.requestState||'none';
+   const label=count+' mutual friend'+(count===1?'':'s');
+   const operation=state==='pending'?button('Withdraw','suggest-withdraw','quiet',`data-uid="${e(p.uid)}"`)
+    :state==='incoming'?button('Accept','suggest-accept','primary',`data-uid="${e(p.uid)}"`)
+    :button(`${ico('plus',15)} Add`,'suggest-request','soft',`data-uid="${e(p.uid)}"`);
+   return '<div class="mutual-suggestion-row">'+avatar(p.name||p.username,{path:p.avatarPath})+
+    '<span class="mutual-suggestion-person"><b>'+e(p.name)+'</b><small>@'+e(p.username)+'</small><small>'+ico('users',13)+' '+e(label)+'</small></span>'+operation+'</div>';
+  }).join('')+'</div>';
+ }
+ function renderFriendSuggestions(){
+  const target=$('friend-suggestion-results');
+  if(target){target.innerHTML=friendSuggestionMarkup();fillAvatars(target)}
+ }
  async function refreshSuggestions(){
-  if(demo){S.suggestions=await api.getFriendSuggestions?.()||[];if(S.tab==='friends')drawSidebar();return}
-  if(S.suggestionsBusy||!S.me||S.tab!=='friends')return;
-  S.suggestionsBusy=true;
-  try{S.suggestions=await api.getFriendSuggestions();if(S.tab==='friends')drawSidebar()}
-  catch(err){console.warn('Suggestions not available:',err?.code||err?.message)}
-  finally{S.suggestionsBusy=false}
+  if(S.suggestionsBusy||!S.me||!api.getFriendSuggestions)return;
+  S.suggestionsBusy=true;S.suggestionsError='';renderFriendSuggestions();
+  try{S.suggestions=await api.getFriendSuggestions()||[];S.suggestionsLoaded=true;}
+  catch(err){S.suggestionsError='Could not load suggestions. Check your connection and try Refresh.';console.warn('Suggestions not available:',err?.code||err?.message)}
+  finally{S.suggestionsBusy=false;renderFriendSuggestions();if(S.tab==='friends')drawSidebar()}
  }
  function syncFriendProfiles(){for(const uid of Object.keys(S.friends))fetchProfile(uid)}
  async function fetchProfile(uid){if(S.profiles[uid]||!uid)return S.profiles[uid];try{const p=await api.getUser(uid);if(p){S.profiles[uid]=p;drawSidebar();drawMainHeader()}return p}catch{return null}}
@@ -434,7 +454,7 @@ export function createUI(root,api,{demo=false}={}){
   clearPendingMedia();
   if(previousChat){clearTimeout(typingTimeout);api.setTyping(previousChat,false).catch(()=>{});}
   unlisten(chatSubs);S.selected=chatId;S.messages=[];S.members={};S.chatMeta={};S.receipts={};S.typing={};S.presence=null;
-  S.tab='chats';root.querySelectorAll('.rail-item').forEach(n=>n.classList.toggle('active',n.dataset.tab==='chats'));
+  S.tab='chats';root.querySelectorAll('.rail-item').forEach(n=>n.classList.toggle('active',n.dataset.tab==='chats'));updateHomeFab();
   drawSidebar();drawMain();root.querySelector('.app-shell')?.classList.add('mobile-chat');
   if(changedChat)history.pushState({crodytoScreen:'chat',chatId},'');
   chatSubs.push(api.watchMessages(chatId,(items,err)=>{if(S.selected!==chatId)return;if(err){showError(err);const list=$('message-list');if(list)list.innerHTML='<div class="side-empty"><b>Messages unavailable</b><p>Check your Firebase Realtime Database permissions and connection, then reopen this chat.</p></div>';return;}S.messages=items||[];
@@ -473,7 +493,8 @@ export function createUI(root,api,{demo=false}={}){
    :S.foundStatus==='friends'
    ?'<small class="friend-search-status">Already friends ✓</small>'
    :button(`${ico('plus',16)} Add Friend`,'send-request','primary',`data-uid="${e(S.found.uid)}"`)}
- </div>`:''}`;
+ </div>`:''
+   }<section class="mutual-suggestions" aria-label="Friends of friends"><header><div><h3>People you may know</h3><small>Suggested using mutual friends who opted in</small></div><button class="mutual-refresh" type="button" data-action="suggest-refresh" aria-label="Refresh suggestions">${ico('refresh',17)} Refresh</button></header><div id="friend-suggestion-results">${friendSuggestionMarkup()}</div></section>`;
   if(kind==='new-group')inner=`<div class="dialog-icon">${ico('group',24)}</div><h2>Create a group</h2><p>Bring your friends together in one space (up to 30 members).</p><form class="stack-form" data-form="new-group"><label for="group-title">Group name</label><input id="group-title" name="title" maxlength="60" placeholder="Weekend plans ✨" required minlength="2"><label>Invite friends</label><div class="people-picker">${Object.keys(S.friends).map(uid=>{const p=S.profiles[uid]||{};return `<label class="picker-row"><input type="checkbox" name="member" value="${e(uid)}">${avatar(p.name||'Friend',{path:p.avatarPath})}<span>${e(p.name||uid)}</span></label>`}).join('')||'<p>Add friends first before making a group.</p>'}</div><button type="submit" class="btn primary full">Create group ${ico('arrow',18)}</button></form>`;
   if(kind==='account-menu')inner=`<section class="account-popover-header"><div class="account-profile-photo">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}</div><div><h2>${e(S.profile.name)}</h2><p>@${e(S.profile.username)}</p><small>${e(S.profile.bio||'Your Crodyto profile')}</small></div></section>
     <div class="account-popover-actions"><button type="button" data-action="tab" data-tab="friends">${ico('users',19)} My friends${ico('arrow',15)}</button><button type="button" data-action="tab" data-tab="requests">${ico('userplus',19)} Friend requests (${Object.keys(S.requests).length})${ico('arrow',15)}</button><button type="button" data-action="find-friend">${ico('search',19)} Find friends${ico('arrow',15)}</button><button type="button" data-action="new-group">${ico('group',19)} New group${ico('arrow',15)}</button><button type="button" data-action="share-invite">${ico('share',19)} My QR friend code${ico('arrow',15)}</button><button type="button" data-action="profile">${ico('edit',19)} Edit profile${ico('arrow',15)}</button>
@@ -957,7 +978,7 @@ export function createUI(root,api,{demo=false}={}){
    return;
   }
   if(kind==='delete-status')return action(el,async()=>{if(!confirm('Delete this status for everyone?'))return;await api.deleteStatus(id);showModal(null);toast('Status deleted');});
-  if(kind==='find-friend'){S.found=null;S.foundStatus='none';return showModal('add-friend')}
+  if(kind==='find-friend')return action(el,async()=>{S.found=null;S.foundStatus='none';showModal('add-friend');await refreshSuggestions()});
   if(kind==='new-group')return showModal('new-group');
   if(kind==='profile')return showModal('profile');
   if(kind==='close-modal')return closeOverlay();
@@ -982,7 +1003,25 @@ export function createUI(root,api,{demo=false}={}){
    showModal('firebase-health',{report});
   });
   if(kind==='toggle-discovery')return action(el,async()=>{const enabled=!S.profile.discoverable;await api.setDiscovery(enabled);S.profile=await api.getProfile();S.profiles[S.me.uid]=S.profile;drawSidebar();toast(enabled?'Mutual friend suggestions enabled':'Mutual friend suggestions disabled');});
-  if(kind==='suggest-request')return action(el,async()=>{await api.friendRequest(uid);S.suggestions=S.suggestions.filter(s=>s.uid!==uid);drawSidebar();toast('Friend request sent!');});
+  if(kind==='suggest-refresh')return action(el,refreshSuggestions);
+  if(kind==='suggest-request')return action(el,async()=>{
+   const result=await api.friendRequest(uid);
+   const person=S.suggestions.find(p=>p.uid===uid);
+   if(result.status==='accepted'||result.status==='already-friends')S.suggestions=S.suggestions.filter(p=>p.uid!==uid);
+   else if(person)person.requestState='pending';
+   renderFriendSuggestions();drawSidebar();
+   toast(result.status==='accepted'?'Friend added!':result.status==='already-friends'?'Already friends.':result.status==='pending'?'Request already pending.':'Friend request sent!');
+  });
+  if(kind==='suggest-withdraw')return action(el,async()=>{
+   await api.withdrawFriendRequest(uid);
+   const person=S.suggestions.find(p=>p.uid===uid);if(person)person.requestState='none';
+   renderFriendSuggestions();toast('Friend request withdrawn.');
+  });
+  if(kind==='suggest-accept')return action(el,async()=>{
+   await api.respondFriendRequest(uid,true);
+   S.suggestions=S.suggestions.filter(p=>p.uid!==uid);
+   delete S.requests[uid];renderFriendSuggestions();drawSidebar();updateNavBadges();toast('Friend added!');
+  });
   if(kind==='send-request')return action(el,async()=>{
    const result=await api.friendRequest(uid);
    S.foundStatus=result.status==='already-friends'||result.status==='accepted'?'friends':'pending';
