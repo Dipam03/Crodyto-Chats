@@ -55,6 +55,14 @@ export async function createService(){
   removeFriend:uid=>promise(()=>{const id=friends[uid]?.chatId;delete friends[uid];if(id)delete chats[id];notify('inbox');notify('friends')}),
   blockUser:(uid,active)=>promise(()=>{if(active)blocked[uid]=Date.now();else delete blocked[uid];notify('blocked')}),
   reportUser:()=>promise(()=>({ok:true})),
+  openMemo:()=>promise(()=>{
+   const chatId='memo_me';
+   if(!chats[chatId]){
+    chats[chatId]={chatId,kind:'memo',title:'Keep Memo',lastText:'A private space for your notes',updatedAt:Date.now(),lastReadAt:Date.now()};
+    messages[chatId]=[];recipients[chatId]=['me'];notify('inbox');
+   }
+   return {chatId};
+  }),
   createGroup:(title,uids)=>promise(()=>{const id=`g-${Date.now()}`;chats[id]={chatId:id,kind:'group',title,lastText:'Group created',updatedAt:Date.now()};messages[id]=[];recipients[id]=['me',...uids];notify('inbox');return {chatId:id}}),
   addGroupMembers:(chatId,uids)=>promise(()=>{recipients[chatId]=[...new Set([...(recipients[chatId]||[]),...uids])];notify('members:'+chatId);return{ok:true}}),
   leaveGroup:chatId=>promise(()=>{delete chats[chatId];notify('inbox');return{ok:true}}),
