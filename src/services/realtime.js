@@ -43,7 +43,9 @@ async function compressImage(file){
  const canvas=document.createElement('canvas');
  canvas.width=Math.max(1,Math.round(image.width*ratio));
  canvas.height=Math.max(1,Math.round(image.height*ratio));
- canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+ const context=canvas.getContext('2d');
+ if(!context){image.close?.();fail('Image preview could not be processed on this device. Try another photo.');}
+ context.drawImage(image,0,0,canvas.width,canvas.height);
  image.close?.();
  for(const quality of [.72,.55,.4,.28,.2]){
   const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',quality));
@@ -83,6 +85,11 @@ export async function createService(){
  const isBlocked=async uid=>Boolean(await read('blocked',mine(),uid));
  const privacy=async()=>normalizeStatusPrivacy(await read('statusPrivacy',mine()));
  const audience=async()=>statusAudience(Object.keys(await friends()),await privacy());
+ const readyAudience=async()=>{
+  const viewers=await audience();
+  if(!viewers.length)fail('No eligible status viewers. Add an accepted friend or select friends in Status privacy before posting.');
+  return viewers;
+ };
  const fanout=async(id,item)=>{
   const updates={};
   for(const person of Object.keys(item.visibleTo||{}))updates['statusFeeds/'+person+'/'+mine()+'/'+id]=item;
@@ -434,8 +441,7 @@ export async function createService(){
    const text=asText(data.text).trim();
    if(!text&&!data.path)fail('Enter status text or select a file.');
    if(text.length>550)fail('Status text must be below 550 characters.');
-   const list=await audience();
-   if(!list.length)fail('Add friends or select viewers before posting.');
+   const list=await readyAudience();
    const cfg=await privacy(),id=push(at('stories',mine())).key;
    const visibleTo=Object.fromEntries(list.map(x=>[x,true]));
    const item={owner:mine(),type:data.type||'text',text,path:data.path||'',mime:data.mime||'',
@@ -453,7 +459,7 @@ export async function createService(){
   },
   watchStatuses:(owner,cb)=>watch(owner===mine()?['stories',owner]:['statusFeeds',mine(),owner],cb),
   watchStatusViews:cb=>watch(['statusViews',mine()],cb),
-  uploadStatus:async(file,onProgress)=>upload(file,'status','',onProgress,await audience()),
+  uploadStatus:async(file,onProgress)=>upload(file,'status','',onProgress,await readyAudience()),
   uploadMedia:(chatId,file,onProgress)=>upload(file,'chat',chatId,onProgress),
   uploadAvatar:async file=>{
    if(!file?.type?.startsWith('image/'))fail('Select an image.');

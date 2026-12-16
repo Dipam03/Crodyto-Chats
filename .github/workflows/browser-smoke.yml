@@ -60,3 +60,6 @@ jobs:
 
       - name: Verify full-viewport desktop and unified light dark accent theme
         run: python tools/desktop_fullscreen_smoke.py
+
+      - name: Verify status photo upload and display on desktop and mobile
+        run: python tools/status_upload_smoke.py
