@@ -32,8 +32,8 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$peer": {
-          ".write": "auth != null && (($uid === auth.uid || $peer === auth.uid) && !newData.exists() && data.exists() || (newData.exists() && root.child('requests').child($uid === auth.uid ? $uid : $peer).child($uid === auth.uid ? $peer : $uid).exists() && (($uid === auth.uid && root.child('requests').child($uid).child($peer).exists()) || ($peer === auth.uid && root.child('requests').child($peer).child($uid).exists()))))",
-          ".validate": "newData.hasChildren(['chatId','since']) && newData.child('chatId').isString() && newData.child('since').isNumber()"
+          ".write": "auth != null && ((!newData.exists() && data.exists() && (auth.uid === $uid || auth.uid === $peer)) || (newData.exists() && !root.child('blocked').child($uid).child($peer).exists() && !root.child('blocked').child($peer).child($uid).exists() && ((auth.uid === $uid && root.child('requests').child($uid).child($peer).exists()) || (auth.uid === $peer && root.child('requests').child($peer).child($uid).exists()))))",
+          ".validate": "newData.hasChildren(['chatId','since']) && newData.child('chatId').isString() && newData.child('since').isNumber() && root.child('chats').child(newData.child('chatId').val()).child('kind').val() === 'direct' && root.child('members').child(newData.child('chatId').val()).child($uid).val() === true && root.child('members').child(newData.child('chatId').val()).child($peer).val() === true"
         }
       }
     },
