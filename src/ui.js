@@ -249,7 +249,7 @@ export function createUI(root,api,{demo=false}={}){
     <button class="settings-row" data-action="blocked-list">${ico('shield')}<span><b>Blocked users</b><small>Manage who can contact you</small></span>${ico('arrow',17)}</button>
    ${!Capacitor.isNativePlatform()?`<button class="settings-row" data-action="install">${ico('download')}<span><b>Install app</b><small>Download Crodyto Chats for Android (.apk)</small></span>${ico('arrow',17)}</button>`:''}
    <div class="settings-label">ACCOUNT</div><button class="settings-row danger" data-action="logout">${ico('logout')}<span><b>Sign out</b><small>Leave this device</small></span>${ico('arrow',17)}</button>
-   <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Auth and Firestore rules protect access.</div></div>`;
+   <div class="security-caption">${ico('shield',16)} Chats are not end-to-end encrypted. Firebase Authentication and Realtime Database rules control access.</div></div>`;
   }
   fillAvatars(panel);
  }
@@ -270,7 +270,7 @@ export function createUI(root,api,{demo=false}={}){
    <div class="composer-wrap"><div class="emoji-tray" id="emoji-tray" hidden>${['😀','😂','😍','🥰','👍','❤️','🎉','🙌','😊','🔥','🤝','✨','👋','😎','🙏','🎨','💯','🚀','🥳','💙'].map(emoji=>`<button type="button" class="emoji-choice" data-action="insert-emoji" data-emoji="${emoji}" aria-label="${emoji}">${emoji}</button>`).join('')}</div>
     <form id="message-form" data-form="send-message" class="composer"><button type="button" class="compose-tool" data-action="attach" title="Share photo, video or audio" aria-label="Attach media">${ico('attach',22)}</button><input id="media-file" type="file" accept="image/*,video/*,audio/*" hidden>
     <textarea id="message-input" rows="1" maxlength="4000" placeholder="Type a message…" aria-label="Type a message"></textarea><button type="button" class="compose-tool emoji-trigger" data-action="emoji" title="Insert emoji" aria-label="Insert emoji">${ico('smile',22)}</button><button type="button" class="compose-tool" data-action="record" title="Record voice message" aria-label="Record voice message">${ico('mic',22)}</button><button type="submit" class="send-button" aria-label="Send message">${ico('send',21)}</button></form>
-    <small class="composer-hint">Press Enter to send · Shift + Enter for new line · Free-plan media under 440 KB (photos auto-compressed)</small></div>`;
+    <small class="composer-hint">Press Enter to send · Shift + Enter for new line · Free-plan media under 245 KB (photos auto-compressed)</small></div>`;
   fillAvatars(main);drawMessages();drawMainHeader();
  }
  function chatTitle(c){if(!c)return 'Chat';return c.kind==='group'?c.title:(S.profiles[c.peerUid]?.name||c.title||'Friend')}
@@ -413,7 +413,7 @@ export function createUI(root,api,{demo=false}={}){
    inner=`<div class="dialog-icon">${ico('status',24)}</div><h2>New status</h2><p>Share an update for 24 hours.</p>
     <div class="status-audience-strip">${ico('shield',18)} Audience: <strong>${audience}</strong> ${button('Change','status-privacy','soft')}</div>
     <form class="stack-form" data-form="create-status"><label for="status-text">Your update</label><textarea id="status-text" name="text" maxlength="550" rows="4" placeholder="What's happening?"></textarea>
-    <label for="status-media">Photo or tiny video (free plan: under 440 KB)</label><input id="status-media" name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
+    <label for="status-media">Photo or tiny video (free plan: under 245 KB)</label><input id="status-media" name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
     <small id="status-upload-label">Only your selected audience can view this.</small>
     ${S.statusPrivacy?.audience==='friends'?'<label class="status-reshare-permission"><input type="checkbox" name="allowReshare"> Allow friends to reshare to other original viewers</label>':'<p class="status-private-note">Private-audience statuses cannot be reshared.</p>'}
     <button class="btn primary full" type="submit">${ico('plus',18)} Post status</button></form>`;
