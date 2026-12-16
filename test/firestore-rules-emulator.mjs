@@ -83,6 +83,57 @@ try{
  await assertFails(setDoc(doc(eve,'chatRooms','legacyRoom','calls','bad'),{
   chatId:'legacyRoom',caller:'eve',callee:'bob',type:'audio',offer:'test',status:'ringing',at:Date.now()
  }));
+ // Private Close Friends and custom audiences cannot be read from other profiles.
+ await assertSucceeds(setDoc(doc(alice,'crodytoPrivacy','alice'),{
+  audience:'close',closeFriends:['bob'],selectedFriends:['bob']
+ }));
+ await assertFails(getDoc(doc(bob,'crodytoPrivacy','alice')));
+ await assertSucceeds(getDoc(doc(alice,'crodytoPrivacy','alice')));
+ await assertFails(setDoc(doc(bob,'crodytoPrivacy','alice'),{
+  audience:'friends',closeFriends:['eve'],selectedFriends:[]
+ }));
+ // Only the intended status audience can read or interact.
+ await assertSucceeds(setDoc(doc(alice,'crodytoStatuses','alice','items','closeStory'),{
+  owner:'alice',type:'text',text:'Close friends only',path:'',visibleTo:['bob'],
+  audience:'close',allowReshare:false,at:Date.now(),expiresAt:Date.now()+500000
+ }));
+ await assertSucceeds(getDoc(doc(bob,'crodytoStatuses','alice','items','closeStory')));
+ await assertFails(getDoc(doc(eve,'crodytoStatuses','alice','items','closeStory')));
+ await assertSucceeds(setDoc(doc(bob,'crodytoStatuses','alice','items','closeStory','likes','bob'),{uid:'bob',at:Date.now()}));
+ await assertFails(setDoc(doc(eve,'crodytoStatuses','alice','items','closeStory','likes','eve'),{uid:'eve',at:Date.now()}));
+ await assertFails(setDoc(doc(bob,'crodytoStatuses','alice','items','closeStory','likes','eve'),{uid:'eve',at:Date.now()}));
+ await assertSucceeds(addDoc(collection(bob,'crodytoStatuses','alice','items','closeStory','comments'),{
+  author:'bob',text:'Great status!',at:Date.now()
+ }));
+ await assertFails(addDoc(collection(eve,'crodytoStatuses','alice','items','closeStory','comments'),{
+  author:'eve',text:'I should not see this',at:Date.now()
+ }));
+ await assertSucceeds(getDocs(collection(bob,'crodytoStatuses','alice','items','closeStory','comments')));
+ await assertFails(getDocs(collection(eve,'crodytoStatuses','alice','items','closeStory','comments')));
+ await assertFails(setDoc(doc(alice,'crodytoStatuses','alice','items','badCloseShare'),{
+  owner:'alice',type:'text',text:'Private',visibleTo:['bob'],audience:'close',allowReshare:true,
+  at:Date.now(),expiresAt:Date.now()+500000
+ }));
+ await assertSucceeds(setDoc(doc(alice,'crodytoStatuses','alice','items','resharable'),{
+  owner:'alice',type:'text',text:'For Bob and Eve',path:'',visibleTo:['bob','eve'],
+  audience:'friends',allowReshare:true,at:Date.now(),expiresAt:Date.now()+500000
+ }));
+ // Resharing cannot increase the original status's audience.
+ await assertSucceeds(setDoc(doc(bob,'crodytoStatuses','bob','items','safeReshare'),{
+  owner:'bob',type:'text',text:'For Bob and Eve',path:'',visibleTo:['eve'],
+  audience:'reshared',allowReshare:false,resharedFromOwner:'alice',resharedFromStatus:'resharable',
+  at:Date.now(),expiresAt:Date.now()+400000
+ }));
+ await assertFails(setDoc(doc(bob,'crodytoStatuses','bob','items','unsafeReshare'),{
+  owner:'bob',type:'text',text:'For Bob and Eve',path:'',visibleTo:['outsider'],
+  audience:'reshared',allowReshare:false,resharedFromOwner:'alice',resharedFromStatus:'resharable',
+  at:Date.now(),expiresAt:Date.now()+400000
+ }));
+ await assertFails(setDoc(doc(bob,'crodytoStatuses','bob','items','privateReshare'),{
+  owner:'bob',type:'text',text:'Close friends only',path:'',visibleTo:['eve'],
+  audience:'reshared',allowReshare:false,resharedFromOwner:'alice',resharedFromStatus:'closeStory',
+  at:Date.now(),expiresAt:Date.now()+400000
+ }));
  await assertSucceeds(setDoc(doc(bob,'crodytoStatusViews','alice','seen','story_bob'),{
   viewer:'bob',statusId:'story',at:Date.now()
  }));
