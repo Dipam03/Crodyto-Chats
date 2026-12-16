@@ -20,7 +20,7 @@ export async function createService(){
   g1:[{id:'g1a',sender:'nina',type:'text',text:'Sent the final assets 🎨',at:now-2*3600000}],
   c3:[{id:'n1',sender:'me',type:'text',text:'See you soon!',at:now-30*3600000}]
  };
- const stories={me:{},maya:{s1:{type:'text',text:'A little creativity every day ✨',at:now-540000,expiresAt:now+85000000}},arjun:{s2:{type:'text',text:'New beginnings. Keep building! 🚀',at:now-2600000,expiresAt:now+83000000}},nina:{}};
+ const stories={me:{},maya:{s1:{owner:'maya',type:'text',text:'A little creativity every day ✨',visibleTo:['me','arjun','nina'],audience:'friends',allowReshare:true,at:now-540000,expiresAt:now+85000000}},arjun:{s2:{owner:'arjun',type:'text',text:'New beginnings. Keep building! 🚀',visibleTo:['me','maya'],audience:'friends',allowReshare:true,at:now-2600000,expiresAt:now+83000000}},nina:{}};
  const statusViews={};
  let statusPrivacy={audience:'friends',closeFriends:['maya'],selectedFriends:['maya','arjun']};
  const interactions={};
@@ -77,9 +77,9 @@ export async function createService(){
   likeStatus:(owner,id)=>promise(()=>{const x=getInteraction(owner,id),index=x.likes.findIndex(l=>l.uid==='me');if(index>=0)x.likes.splice(index,1);else x.likes.push({uid:'me',at:Date.now()});return {liked:index<0}}),
   commentStatus:(owner,id,text)=>promise(()=>{const x=getInteraction(owner,id);x.comments.push({id:'comment'+Date.now(),author:'me',text:String(text).trim(),at:Date.now()});return {ok:true}}),
   reshareStatus:(owner,id)=>promise(()=>{
-   const source=stories[owner]?.[id];if(!source)throw Error('Status unavailable');
+   const source=stories[owner]?.[id];if(!source||source.allowReshare!==true||source.audience!=='friends')throw Error('This status cannot be reshared.');
    const newId='reshare'+Date.now(),list=statusPrivacy.audience==='close'?statusPrivacy.closeFriends:statusPrivacy.audience==='selected'?statusPrivacy.selectedFriends:Object.keys(friends);
-   stories.me[newId]={...source,owner:'me',visibleTo:list.filter(peer=>friends[peer]),audience:'reshared',allowReshare:false,
+   stories.me[newId]={...source,owner:'me',visibleTo:list.filter(peer=>friends[peer]&&source.visibleTo?.includes(peer)),audience:'reshared',allowReshare:false,
     at:Date.now(),expiresAt:source.expiresAt,resharedFromOwner:owner,resharedFromStatus:id};notify('stories:me');
    return {statusId:newId};
   }),
