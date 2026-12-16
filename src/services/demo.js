@@ -26,7 +26,8 @@ export async function createService(){
  let statusPrivacy={audience:'friends',closeFriends:['maya'],selectedFriends:['maya','arjun']};
  const interactions={};
  const getInteraction=(owner,id)=>interactions[owner+':'+id]??={likes:[],comments:[]};
- const friends={maya:{chatId:'c1'},arjun:{chatId:'c2'},nina:{chatId:'c3'}};
+ const friends=new URLSearchParams(location.search).has('noFriends')?{}:
+  {maya:{chatId:'c1'},arjun:{chatId:'c2'},nina:{chatId:'c3'}};
  const requests={tara:{uid:'tara',name:'Tara Das',username:'taradas',at:now-30*60000}};
  const outgoingRequests={};
  const blocked={};const urls={};const recipients={};
@@ -96,11 +97,11 @@ export async function createService(){
   reactToMessage:(chatId,id,emoji)=>promise(()=>{const m=messages[chatId].find(m=>m.id===id);if(m){m.reactions??={};const key=encodeURIComponent(emoji);m.reactions[key]??={};if(m.reactions[key].me)delete m.reactions[key].me;else m.reactions[key].me=true;notify('messages:'+chatId)}}),
   createStatus:data=>promise(()=>{
    const list=statusPrivacy.audience==='close'?statusPrivacy.closeFriends:statusPrivacy.audience==='selected'?statusPrivacy.selectedFriends:Object.keys(friends);
-   const visibleTo=list.filter(x=>friends[x]);if(!visibleTo.length)throw Error('No viewers selected.');
+   const visibleTo=list.filter(x=>friends[x]);
    const id='s'+Date.now()+Math.random().toString(36).slice(2);
    stories.me[id]={...data,owner:'me',visibleTo,audience:statusPrivacy.audience,
     allowReshare:statusPrivacy.audience==='friends'&&data.allowReshare===true,at:Date.now(),expiresAt:Date.now()+86400000};
-   notify('stories:me');return {statusId:id};
+   notify('stories:me');return {statusId:id,viewerCount:visibleTo.length,privateOnly:visibleTo.length===0,fanoutWarning:false};
   }),
   viewStatus:(owner,id)=>promise(()=>{(statusViews[id]??={}).me=Date.now();notify('status-views');return {ok:true}}),
   getStatusEngagement:(owner,id)=>promise(()=>{const x=getInteraction(owner,id);return {likes:[...x.likes],comments:[...x.comments]}}),
