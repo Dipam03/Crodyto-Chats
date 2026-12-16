@@ -1,0 +1,105 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "profiles": {
+      "$uid": {
+        ".read": "auth != null"
+      }
+    },
+    "usernames": {
+      ".read": false
+    },
+    "requests": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "blocked": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "userChats": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "members": {
+      "$chat": {
+        ".read": "auth != null && root.child('members').child($chat).child(auth.uid).val() === true"
+      }
+    },
+    "chats": {
+      "$chat": {
+        ".read": "auth != null && root.child('members').child($chat).child(auth.uid).val() === true"
+      }
+    },
+    "messages": {
+      "$chat": {
+        ".read": "auth != null && root.child('members').child($chat).child(auth.uid).val() === true",
+        ".indexOn": [
+          "at"
+        ]
+      }
+    },
+    "readReceipts": {
+      "$chat": {
+        ".read": "auth != null && root.child('members').child($chat).child(auth.uid).val() === true",
+        "$uid": {
+          ".write": false
+        }
+      }
+    },
+    "typing": {
+      "$chat": {
+        ".read": "auth != null && root.child('members').child($chat).child(auth.uid).val() === true",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && root.child('members').child($chat).child(auth.uid).val() === true && (!newData.exists() || (newData.isNumber() && newData.val() <= now + 10000 && newData.val() >= now - 300000))"
+        }
+      }
+    },
+    "presence": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid && newData.hasChildren(['state','at']) && newData.child('state').isString() && (newData.child('state').val() === 'online' || newData.child('state').val() === 'offline') && newData.child('at').isNumber() && newData.child('at').val() <= now + 10000 && newData.child('at').val() >= now - 300000",
+        "state": {
+          ".validate": "newData.isString() && (newData.val() === 'online' || newData.val() === 'offline')"
+        },
+        "at": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 10000 && newData.val() >= now - 300000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "calls": {
+      "$chat": {
+        ".read": "auth != null && root.child('members').child($chat).child(auth.uid).val() === true"
+      }
+    },
+    "userCalls": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "pushTokens": {
+      ".read": false
+    },
+    "otp": {
+      ".read": false
+    },
+    "rateLimits": {
+      ".read": false
+    },
+    "reports": {
+      ".read": false
+    }
+  }
+}

@@ -1,0 +1,16 @@
+const crypto=require('node:crypto');
+const string=(input,max)=>typeof input==='string'?input.trim().slice(0,max+1):'';
+const username=input=>string(input,24).toLowerCase();
+const isUsername=name=>/^[a-z0-9_]{3,24}$/.test(name);
+const email=input=>string(input,254).toLowerCase();
+const isEmail=e=>e.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const name=input=>string(input,60).replace(/[\u0000-\u001f\u007f]/g,'');
+const uid=input=>String(input||'');
+const isUid=input=>/^[a-zA-Z0-9_-]{1,128}$/.test(input);
+const isChatId=input=>/^[a-zA-Z0-9_-]{6,128}$/.test(String(input||''));
+const isFilePath=(path,chat,user)=>typeof path==='string'&&path.startsWith(`media/${chat}/${user}/`)&&/^media\/[\w-]+\/[\w-]+\/[\w-]{10,80}$/.test(path);
+const digest=(key,...args)=>crypto.createHmac('sha256',key).update(args.join(':')).digest('hex');
+const constantEqual=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));
+const directId=(a,b)=>'dm_'+crypto.createHash('sha256').update([a,b].sort().join(':')).digest('hex').slice(0,48);
+const allowedReactions=['👍','❤️','😂','😮','😢','🎉'];
+module.exports={string,username,isUsername,email,isEmail,name,uid,isUid,isChatId,isFilePath,digest,constantEqual,directId,allowedReactions};
