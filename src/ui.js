@@ -58,7 +58,7 @@ const validApkUrl=()=>{const url=import.meta.env?.VITE_ANDROID_APK_URL||'https:/
 const ORIGINAL_STICKERS=['🐻','🐱','🐼','🐸','🐶','🦊','🐧','🐰','🥳','😎','😍','😂','🥹','😭','😴','🤩','🫶','💚','💙','✨','🎉','💯','🔥','🚀'];
 
 export function createUI(root,api,{demo=false}={}){
- const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
+ const S={me:null,profile:null,tab:'chats',pins:new Set(),accent:localStorage.getItem('crodyto-accent')||'mint',filter:'all',search:'',inbox:{},friends:{},requests:{},blocked:{},statusByUser:{},statusViews:{},selected:null,messages:[],members:{},chatMeta:{},receipts:{},typing:{},presence:null,profiles:{},modal:null,found:null,foundStatus:'none',otpEmail:'',otpStage:'email',loginStage:'login',suggestions:[],suggestionsBusy:false,mediaReturn:null,mediaHistory:false,pendingAvatar:null,uploading:false,uploadProgress:0,incoming:null,callState:null,statusPrivacy:{audience:'friends',closeFriends:[],selectedFriends:[]},statusEngagement:{},theme:localStorage.getItem('crodyto-theme')||'light',active:false};
  let shell=false,session=0,unsubs=[],chatSubs=[],statusSubs=[],installPrompt=null,recorder=null,recordStream=null,typingTimeout=null,readingTimeout=null,mediaCache=new Map(),calling=null,busyInviteIds=new Set(),handledInviteIds=new Set();
  document.documentElement.dataset.theme=S.theme;
   document.documentElement.dataset.accent=S.accent;
@@ -89,7 +89,7 @@ export function createUI(root,api,{demo=false}={}){
   }
  });
  function unlisten(list){list.forEach(stop=>{try{stop?.()}catch{}});list.length=0}
- function cleanup(){extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
+ function cleanup(){extras.close();hideIncomingBanner();busyInviteIds.clear();handledInviteIds.clear();unlisten(unsubs);unlisten(chatSubs);unlisten(statusSubs);clearTimeout(readingTimeout);clearTimeout(typingTimeout);calling?.cleanup();calling=null;mediaCache.clear();S.selected=null;S.messages=[];S.inbox={};S.friends={};S.requests={};S.blocked={};S.statusByUser={};S.statusViews={};S.profiles={};S.statusEngagement={};S.statusPrivacy={audience:'friends',closeFriends:[],selectedFriends:[]};S.suggestions=[];S.suggestionsBusy=false;S.found=null;S.foundStatus='none';S.mediaReturn=null;S.mediaHistory=false;S.modal=null;S.tab='chats';S.filter='all';S.search='';S.pins=new Set();shell=false;S.active=false;}
  function showConnection(){if($('connection-badge'))return;const badge=document.createElement('div');badge.id='connection-badge';badge.className='connection-badge';badge.textContent='Offline · Messages will work when connection returns';document.body.append(badge)}
  function updateInstallVisibility(){const elt=$('install-btn');if(elt)elt.hidden=!installPrompt;}
  function authScreen(){
@@ -401,7 +401,15 @@ export function createUI(root,api,{demo=false}={}){
   S.modal={kind,...payload};const host=$('modal-host');if(!host)return;
   if(!kind){host.innerHTML='';S.modal=null;return;}
   let inner='';const c=S.inbox[S.selected];
-  if(kind==='add-friend')inner=`<div class="dialog-icon">${ico('userplus',24)}</div><h2>Find your people</h2><p>Search by their unique Crodyto username.</p><form class="stack-form" data-form="find-user"><label for="find-handle">Username</label><div class="input-prefix"><span>@</span><input id="find-handle" name="username" value="${e(payload.username||'')}" placeholder="username" minlength="3" maxlength="24" required></div><button class="btn primary full" type="submit">Search for user ${ico('search',18)}</button></form>${S.found?`<div class="found-person">${avatar(S.found.name,{path:S.found.avatarPath})}<span><b>${e(S.found.name)}</b><small>@${e(S.found.username)}</small></span>${button(`${ico('plus',16)} Add`,'send-request','primary',`data-uid="${e(S.found.uid)}"`)}</div>`:''}`;
+  if(kind==='add-friend')inner=`<div class="dialog-icon">${ico('userplus',24)}</div><h2>Find your people</h2><p>Search by their unique Crodyto username.</p><form class="stack-form" data-form="find-user"><label for="find-handle">Username</label><div class="input-prefix"><span>@</span><input id="find-handle" name="username" value="${e(payload.username||'')}" placeholder="username" minlength="3" maxlength="24" required></div><button class="btn primary full" type="submit">Search for user ${ico('search',18)}</button></form>${S.found?`<div class="found-person">${avatar(S.found.name,{path:S.found.avatarPath})}<span><b>${e(S.found.name)}</b><small>@${e(S.found.username)}</small></span>
+ ${S.foundStatus==='pending'
+   ?button(`${ico('close',16)} Withdraw Request`,'withdraw-request','danger',`data-uid="${e(S.found.uid)}"`)
+   :S.foundStatus==='incoming'
+   ?button(`${ico('check',16)} Accept Request`,'accept-found-request','primary',`data-uid="${e(S.found.uid)}"`)
+   :S.foundStatus==='friends'
+   ?'<small class="friend-search-status">Already friends ✓</small>'
+   :button(`${ico('plus',16)} Add Friend`,'send-request','primary',`data-uid="${e(S.found.uid)}"`)}
+ </div>`:''}`;
   if(kind==='new-group')inner=`<div class="dialog-icon">${ico('group',24)}</div><h2>Create a group</h2><p>Bring your friends together in one space (up to 30 members).</p><form class="stack-form" data-form="new-group"><label for="group-title">Group name</label><input id="group-title" name="title" maxlength="60" placeholder="Weekend plans ✨" required minlength="2"><label>Invite friends</label><div class="people-picker">${Object.keys(S.friends).map(uid=>{const p=S.profiles[uid]||{};return `<label class="picker-row"><input type="checkbox" name="member" value="${e(uid)}">${avatar(p.name||'Friend',{path:p.avatarPath})}<span>${e(p.name||uid)}</span></label>`}).join('')||'<p>Add friends first before making a group.</p>'}</div><button type="submit" class="btn primary full">Create group ${ico('arrow',18)}</button></form>`;
   if(kind==='account-menu')inner=`<section class="account-popover-header"><div class="account-profile-photo">${avatar(S.profile.name,{large:true,path:S.profile.avatarPath})}</div><div><h2>${e(S.profile.name)}</h2><p>@${e(S.profile.username)}</p><small>${e(S.profile.bio||'Your Crodyto profile')}</small></div></section>
     <div class="account-popover-actions"><button type="button" data-action="share-invite">${ico('share',19)} My QR friend code${ico('arrow',15)}</button><button type="button" data-action="profile">${ico('edit',19)} Edit profile${ico('arrow',15)}</button>
@@ -662,7 +670,16 @@ export function createUI(root,api,{demo=false}={}){
     await refreshStatusSocial(owner,statusId);showModal('status-comments',{owner,statusId});toast('Comment posted');
    }
    if(type==='send-message')await sendText(form);
-   if(type==='find-user'){S.found=await api.searchUser(normalizeUsername(values.get('username')));if(!S.found)toast('No user found with that username.');showModal('add-friend',{username:values.get('username')});}
+   if(type==='find-user'){
+     const handle=normalizeUsername(values.get('username'));
+     S.found=null;S.foundStatus='none';
+     const person=await api.searchUser(handle);
+     if(person){
+      const request=await api.getFriendRequestState(person.uid);
+      S.found=person;S.foundStatus=request.status;
+     }else toast('No user found with that username.');
+     showModal('add-friend',{username:handle});
+    }
    if(type==='new-group'){const ids=values.getAll('member');if(!ids.length)throw Error('Select at least one friend.');const created=await api.createGroup(values.get('title'),ids);showModal(null);setTab('chats');toast('Group created');if(created.chatId&&S.inbox[created.chatId])openChat(created.chatId);}
    if(type==='profile'){let avatarPath=S.profile.avatarPath||'';if(S.pendingAvatar){avatarPath=await api.uploadAvatar(S.pendingAvatar);S.pendingAvatar=null;}await api.updateProfile({name:values.get('name'),bio:values.get('bio'),avatarPath});S.profile=await api.getProfile();S.profiles[S.me.uid]=S.profile;showModal(null);mountShell();toast('Profile updated');}
    if(type==='edit-message'){await api.editMessage(S.selected,S.modal.messageId,String(values.get('text')||'').trim());showModal(null);toast('Message updated');}
@@ -725,7 +742,7 @@ export function createUI(root,api,{demo=false}={}){
    return;
   }
   if(kind==='delete-status')return action(el,async()=>{if(!confirm('Delete this status for everyone?'))return;await api.deleteStatus(id);showModal(null);toast('Status deleted');});
-  if(kind==='find-friend'){S.found=null;return showModal('add-friend')}
+  if(kind==='find-friend'){S.found=null;S.foundStatus='none';return showModal('add-friend')}
   if(kind==='new-group')return showModal('new-group');
   if(kind==='profile')return showModal('profile');
   if(kind==='close-modal')return closeOverlay();
@@ -751,7 +768,33 @@ export function createUI(root,api,{demo=false}={}){
   });
   if(kind==='toggle-discovery')return action(el,async()=>{const enabled=!S.profile.discoverable;await api.setDiscovery(enabled);S.profile=await api.getProfile();S.profiles[S.me.uid]=S.profile;drawSidebar();toast(enabled?'Mutual friend suggestions enabled':'Mutual friend suggestions disabled');});
   if(kind==='suggest-request')return action(el,async()=>{await api.friendRequest(uid);S.suggestions=S.suggestions.filter(s=>s.uid!==uid);drawSidebar();toast('Friend request sent!');});
-  if(kind==='send-request')return action(el,async()=>{const result=await api.friendRequest(uid);showModal(null);toast(result.status==='already-friends'?'You are already friends.':result.status==='accepted'?'You are now friends!':result.status==='pending'?'Request already pending.':'Friend request sent!')});
+  if(kind==='send-request')return action(el,async()=>{
+   const result=await api.friendRequest(uid);
+   S.foundStatus=result.status==='already-friends'||result.status==='accepted'?'friends':'pending';
+   showModal('add-friend',{username:S.found?.username||''});
+   toast(result.status==='already-friends'?'You are already friends.':result.status==='accepted'?'You are now friends!':result.status==='pending'?'Request already pending.':'Friend request sent!');
+  });
+  if(kind==='withdraw-request')return action(el,async()=>{
+   if(!uid||S.found?.uid!==uid)throw Error('Select the original friend request first.');
+   const result=await api.withdrawFriendRequest(uid);
+   S.foundStatus='none';
+   showModal('add-friend',{username:S.found.username});
+   toast(result.status==='withdrawn'?'Friend request withdrawn.':'Request is no longer pending.');
+  });
+  if(kind==='accept-found-request')return action(el,async()=>{
+   if(!uid||S.found?.uid!==uid)throw Error('Search for the user first.');
+   try{
+    const result=await api.respondFriendRequest(uid,true);
+    S.foundStatus='friends';
+    delete S.requests[uid];
+    if(result.chatId)S.friends[uid]??={chatId:result.chatId};
+    showModal('add-friend',{username:S.found.username});
+    drawSidebar();updateNavBadges();toast('Friend added!');
+   }catch(error){
+    showModal('friend-accept-error',{uid,reason:parseError(error)});
+    console.error('[Crodyto searched friend acceptance]',error);
+   }
+  });
   if(kind==='retry-accept-request')return action(el,async()=>{
    const sender=S.modal?.uid;
    if(!sender)throw Error('Friend request is missing.');
