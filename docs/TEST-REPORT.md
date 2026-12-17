@@ -1,62 +1,26 @@
-# Crodyto Chats 2.0 — Testing / audit report
+# Crodyto Chats — testing and audit evidence
 
-**Build type:** source ZIP / developer preview. Testing performed in the authoring environment, not on a production Firebase project.
+Updated 2026-12-17. This file supersedes the older source-ZIP test report, which described an earlier Firestore/OTP prototype and did not apply to today's Realtime Database application.
 
-## Passed checks
+## Active verification
 
-- **45/45** tests using built-in Node test runner (`npm test`). Validation, XSS escaping, usernames, OTP digest helpers, file types/sizes, read-only rule defaults, manifest icon pixel dimensions, native config and `node --check` on JavaScript modules.
-- **Chromium UI demo smoke test:** desktop viewport 1280×850 and mobile layout. Loaded demo with realistic sample data. Verified friend search/request/accept, creating a group, opening a conversation, sending text, HTML escaping on hostile message input, emoji reaction, text edit, settings theme, blocked-list modal, profile change, sign-out and sample OTP login `123456`. No page error after fixing an earlier demo notification issue.
-- **Basic ZIP integrity:** tested after final archive creation.
-- UI preview screenshots are at `docs/desktop-preview.png` and `docs/mobile-preview.png`.
+- **Unit, build, dependency audits:** [Quality checks](https://github.com/Dipam03/Crodyto-Chats/actions/workflows/quality.yml).
+- **Real Chromium, desktop/mobile demo:** [Browser smoke](https://github.com/Dipam03/Crodyto-Chats/actions/workflows/browser-smoke.yml), including login layout, friend request UI, media draft, Status Activity, dark/light theme, responsiveness.
+- **RTDB authorization:** [RTDB rules emulator](https://github.com/Dipam03/Crodyto-Chats/actions/workflows/rtdb-security.yml). Tests privacy, denied access, verified acceptance writes, chats, calls and private status rules with arbitrary local auth UIDs.
+- **Actual Firebase SDK E2E (new):** [Local Firebase emulator workflow](https://github.com/Dipam03/Crodyto-Chats/actions/workflows/live-firebase-emulator-e2e.yml). Uses separate emulated Firebase Auth users and RTDB clients. Unlike demos, it exercises actual app service calls; unlike production, it has no live credentials.
+- **Live website frontend:** [Production website smoke](https://github.com/Dipam03/Crodyto-Chats/actions/workflows/production-website-smoke.yml). Checks published static site/login and demo behavior.
 
-**Scope note:** Browser testing used a temporary local bundling harness for the app's UI, demo service and styles, not a real `vite build` artifact. The included optional script `tools/browser_preview.py` reproduces this approach where Python Playwright + Chromium are installed.
+Each workflow's green/red result is authoritative for its own scope, not for all features. Failures must be fixed before calling the matching area tested.
 
-## Not tested / blocked in this environment
+## Not established by CI
 
-| Area | State / blocker |
-|---|---|
-| `npm install`, npm audit | npm registry not reachable from this authoring environment; the user's machine/GitHub CI must install and audit |
-| `npm run build` (Vite production compilation) | Not completed without dependencies; automatic CI workflow provided |
-| Real Firebase phone/email login | Needs active Firebase project, deployed Functions and Resend Email API secrets; no real account testing performed |
-| Real Firebase data integration | Needs deployed rules, credentials, running authenticated accounts; **not verified** |
-| Firestore/RTDB/Storage authorization emulator tests | Not performed; static structure tests cannot prove runtime behavior |
-| Image/video/audio uploads to Storage | Client and backend implementation present but real remote tests pending |
-| Cross-network WebRTC calls | STUN-only beta; no real 2-device test or TURN |
-| Browser push | Requires VAPID + HTTPS + browser permission; not tested live |
-| Native Android APK | Not built/signed/tested |
-| iOS app | Not built/signed/tested (requires Mac/Xcode) |
-| Accessibility, privacy, load and security penetration tests | Not completed |
+1. Production Firebase Auth providers/authorized domains or deployed RTDB rules match.
+2. Two **real** accounts accepting requests and exchanging messages over production RTDB.
+3. Killed-app push notifications and inline notification replies on Android.
+4. Cross-network WebRTC calls with working TURN relays.
+5. Physical-device camera/microphone, permission and APK reliability.
+6. High-volume load/security audits, App Check, E2EE, reviewed privacy/retention/deletion and moderation.
 
-## Commands to run after extracting ZIP
+## Result
 
-```powershell
-npm install
-npm test
-npm run build
-npm audit --audit-level=high
-npm install --prefix functions
-npm audit --prefix functions --audit-level=high
-npm run dev
-```
-
-If `npm audit` flags high vulnerabilities, inspect exact dependencies, choose compatible upgrades and rerun **test + build + browser checks** before shipping. Do not blindly run `npm audit fix --force`.
-
-## Browser smoke test (optional)
-
-With Python Playwright, Chromium installed, and the project extracted:
-
-```powershell
-pip install playwright
-python -m playwright install chromium
-python tools/browser_preview.py
-```
-
-Requires a working Python/Playwright environment and a browser. This optional smoke test does **not** test cloud/real-time integration.
-
-## Honest acceptance criteria
-
-A production launch should be considered **blocked** until: clean dependency audit and production build, successful Functions deployment, real email OTP receipt, real two-account chat/media tests, emulator-based security rules tests, actual Android/iOS tests, email deliverability checks, reliable TURN deployment if offering calls, and privacy/moderation processes.
-
-## 2026-12-16 email OTP regression coverage
-
-Added 10 backend OTP/error-handling tests using mocked Firebase Cloud Functions, Realtime Database, Authentication, and Resend Email API (no secret values or real email sent). Covers missing secrets, valid send, wrong code, successful sign-in, replay prevention, Resend Email API failure cleanup, RTDB failure, invalid Resend Email API configuration, failed-precondition client messaging, URL connectivity classification, expired code and lockout. All checks are local/mock; live Resend Email API/Secret Manager deploy remains unverified without access.
+Engineering-alpha functionality and emulated tests can be verified by Actions. **Unrestricted public launch remains blocked**. For priority, checklist, tests and staging-to-production rollout, read [Launch Readiness](LAUNCH-READINESS.md).
