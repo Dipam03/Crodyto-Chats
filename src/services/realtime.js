@@ -62,7 +62,7 @@ export async function createService(){
  const config=localE2E?{
   ...firebaseConfig,projectId:'demo-crodyto',
   authDomain:'demo-crodyto.firebaseapp.com',
-  databaseURL:'https://demo-crodyto-default-rtdb.firebaseio.com'
+  databaseURL:'https://demo-crodyto.firebaseio.com'
  }:firebaseConfig;
  const app=initializeApp(config),auth=getAuth(app),db=getDatabase(app);
  if(localE2E){
