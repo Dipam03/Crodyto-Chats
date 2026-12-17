@@ -4,6 +4,8 @@
 
 Production website: https://dipam03.github.io/Crodyto-Chats/
 
+**Release decision (2026-12-17): Internal engineering preview / public launch NO-GO until the production backend and device checks pass.** See [Launch Readiness Chart](docs/LAUNCH-READINESS.md), [Current Test Status](docs/TEST-STATUS.md), and [Security Limitations](docs/SECURITY.md). A green GitHub Pages or demo browser workflow does not certify live Firebase friend acceptance or real calls.
+
 **Live setup:** [Firebase rules publication, signed-in connection check, and two-account verification](docs/LIVE-SITE-SETUP.md). New production health checks verify the published GitHub Pages login and demo flows; they do not substitute for real Firebase account tests.
 
 ## IMPORTANT: activate correct RTDB permissions
