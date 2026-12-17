@@ -5,6 +5,7 @@ import './line-inspired.css';
 import './chat-extras.css';
 import './mobile-composer.css';
 import './desktop-fullscreen.css';
+import './layout-repair.css';
 import {createUI} from './ui.js';
 import {Capacitor} from '@capacitor/core';
 // Keep the chat composer visible above the mobile virtual keyboard.
