@@ -1,9 +1,18 @@
-# Crodyto Chats — test status
+# Crodyto Chats — current test status (2026-12-17)
 
-Automated Node tests verify validations, security-rule structure, mocked Resend OTP send/verify/expiry/replay, status expiry, etc. The separate GitHub Action `Real browser UI smoke tests` exercises compiled Vite in Chromium (desktop/mobile) with demo data; this is not a two-device Firebase test.
+**The public-launch decision is NO-GO until live Firebase, physical-device, privacy and operations gates are met.** See [Launch Readiness](LAUNCH-READINESS.md).
 
-**Unverified integration blockers:** Real Firebase Cloud Functions invocation, Auth providers/authorized domains, Firebase RTDB/Storage/Firestore rules, Resend verified sending domain/API key as private Functions secrets, physical-device WebRTC across NAT with TURN, native APK. GitHub Pages/Vercel host the frontend only, and are not substitutes for deploying Firebase Functions.
+The active app imports `src/services/realtime.js`: Firebase Auth + Firebase **Realtime Database** (RTDB). The old Firestore and Cloud Functions files are not the active backend.
 
-**No owned sending domain**: use Firebase Google or email-link sign-in after enabling provider. Six-digit OTP through Resend cannot send arbitrary recipients without a verified domain. No domain was assumed.
+| Test | Tool / evidence | Scope |
+|---|---|---|
+| Unit, build, dependency audit | `Quality checks` GitHub Action | Production bundle and local tests |
+| Desktop/mobile layout & Status Activity | `Real browser UI smoke tests` | Demo data, real Chromium |
+| Security/privacy authorization | `Realtime Database security emulator` | Actual RTDB emulator rules, no production credentials |
+| Three-account Auth + direct message + Status | `Real Firebase two-account E2E (Auth + RTDB emulators)` | Full Firebase client + local Auth/RTDB emulators |
+| Deployed website availability | `Production website availability` | Public static hosting, auth screen, demo |
+| Native Android | `Build installable Crodyto Chats Android APK` | Debug APK only, no device/Play Store validation |
 
-**Live release gate**: Run on two real accounts after configuring the Firebase project; confirm sending/receiving, uploads, privacy, incoming/outgoing calls, friend block and status view in production.
+Real production Auth provider settings, RTDB rules publication, two-account messaging/status, FCM background push, mobile device compatibility, TURN relay calls, App Check, moderation, user-data deletion and release signing **remain unverified/incomplete**. Do not conflate a green local CI test with proof of launch readiness.
+
+Links to every current workflow and an actionable release chart: [Launch Readiness](LAUNCH-READINESS.md).
