@@ -659,7 +659,7 @@ export function createUI(root,api,{demo=false}={}){
    ${own?button(`${ico('eye',17)} ${Object.keys(S.statusViews[item.id]||{}).length} seen`,'status-viewers','quiet',`data-owner="${e(uid)}" data-id="${e(item.id)}"`):''}
    </div><div class="status-social-count" data-owner="${e(uid)}" data-id="${e(item.id)}">Likes and comments</div>${own?`<div class="status-pullup" data-status-id="${e(item.id)}"><button type="button" class="status-pullup-handle" data-action="toggle-status-pullup" data-id="${e(item.id)}" aria-controls="status-pullup-${e(item.id)}" aria-expanded="false"><span class="status-pullup-grip" aria-hidden="true"></span><strong>${ico('eye',17)} Swipe up for activity</strong><small class="status-pullup-summary">${Object.keys(S.statusViews[item.id]||{}).length} views · ${(S.statusEngagement[uid+':'+item.id]?.likes||[]).length} likes · ${(S.statusEngagement[uid+':'+item.id]?.comments||[]).length} replies</small></button><div class="status-pullup-content" id="status-pullup-${e(item.id)}" hidden></div></div>`:''}</article>`).join('')||'<div class="empty-chat"><h3>No active status</h3><p>Post a status to share an update with friends.</p></div>'}</div>${own?button(`${ico('plus',17)} Add another status`,'create-status','soft'):''}`;
   }
-  host.innerHTML=`<div class="modal-backdrop" data-action="close-modal"><section class="dialog ${kind==='image-viewer'?'image-viewer-dialog':''}" role="dialog" aria-modal="true" aria-label="${e(kind.replaceAll('-',' '))}"><button type="button" class="dialog-close icon-button" aria-label="Close dialog" data-action="close-modal">${ico('close',20)}</button>${inner}</section></div>`;
+  host.innerHTML=`<div class="modal-backdrop" data-action="close-modal"><section class="dialog ${kind==='image-viewer'?'image-viewer-dialog':kind==='view-status'?'status-viewer-dialog':kind==='create-status'?'status-editor-dialog':''}" role="dialog" aria-modal="true" aria-label="${e(kind.replaceAll('-',' '))}"><button type="button" class="dialog-close icon-button" aria-label="Close dialog" data-action="close-modal">${ico('close',20)}</button>${inner}</section></div>`;
   // Only the backdrop itself should close, not clicks inside the dialog.
   host.querySelector('.modal-backdrop')?.addEventListener('click',event=>{if(event.target.classList.contains('modal-backdrop'))closeOverlay()});
   fillAvatars(host);resolveMedia(host);
@@ -772,11 +772,11 @@ export function createUI(root,api,{demo=false}={}){
  }
  function selectPendingMedia(file){
   if(!S.selected||S.uploading)return;
-  if(!isAllowedMedia(file)){toast('Choose an image, video or audio file up to 25 MB.','error');return;}
+  if(!isAllowedMedia(file)){clearPendingMedia();toast('Choose an image, video or audio file up to 25 MB.','error');return;}
   const type=file.type.split('/')[0],limit=api.mediaLimitBytes||245*1024;
   // Tiny RTDB videos, audio and GIFs only; larger photos are compressed upon Send.
   if(file.size>limit&&(type!=='image'||file.type==='image/gif')){
-   toast('This file exceeds the free media limit (245 KB). Choose a smaller file.','error');return;
+   clearPendingMedia();toast('This file exceeds the free media limit (245 KB). Choose a smaller file.','error');return;
   }
   clearPendingMedia();
   const url=(type==='image'||type==='video')?URL.createObjectURL(file):null;
@@ -803,11 +803,14 @@ export function createUI(root,api,{demo=false}={}){
   const remove=$('pending-media')?.querySelector('[data-action="cancel-pending-media"]');
   for(const button of [send,attach,remove])if(button)button.disabled=true;
   try{
-   const data=await api.uploadMedia(chatId,file,n=>{
+   // Reuse a successfully uploaded draft on Send retry, instead of
+   // uploading the same image again when only the message write failed.
+   const data=draft?.uploadedMedia||await api.uploadMedia(chatId,file,n=>{
     if(S.selected!==chatId)return;
     if(fill)fill.style.width=n+'%';
     if(label)label.textContent=`Uploading ${file.name} · ${n}%`;
    });
+   if(draft)draft.uploadedMedia=data;
    await api.sendMessage(chatId,{...data,text:caption});
    if(draft&&S.pendingMedia===draft)clearPendingMedia();
    toast(`${type[0].toUpperCase()+type.slice(1)} sent`);
@@ -845,9 +848,23 @@ export function createUI(root,api,{demo=false}={}){
    recorder.start();root.querySelector('[data-action="record"]')?.classList.add('recording');toast('Recording… Tap the microphone again to send.');
   }catch(err){showError(err);recordStream?.getTracks().forEach(t=>t.stop())}
  }
- async function sendText(form){const input=form.querySelector('#message-input'),text=input?.value.trim(),id=S.selected;if(!id||!text)return;
-  if(text.length>4000){toast('Message is too long.','error');return}
-  try{await api.sendMessage(id,{type:'text',text});if(input?.value.trim()===text)input.value='';await api.setTyping(id,false)}catch(err){showError(err)}
+ async function sendText(form){
+  const input=form.querySelector('#message-input'),text=input?.value.trim(),id=S.selected;
+  if(!id||!text)return;
+  if(text.length>4000){toast('Message is too long.','error');return;}
+  try{
+   // Report actual message delivery errors only. A later typing-indicator
+   // permission failure must not claim a successfully sent message failed.
+   await api.sendMessage(id,{type:'text',text});
+   if(input?.isConnected&&S.selected===id&&input.value.trim()===text){
+    input.value='';input.style.height='auto';
+   }
+   api.setTyping(id,false).catch(err=>console.warn('Typing indicator cleanup:',err?.code||err?.message));
+  }catch(err){
+   // Keep the draft for retry on network/permission failures.
+   if(input?.isConnected&&S.selected===id&&input.value.trim()!==text&&!input.value.trim())input.value=text;
+   showError(err);
+  }
  }
  async function submitForm(form){
   const type=form.dataset.form,values=new FormData(form),button=form.querySelector('[type="submit"]');
@@ -1197,7 +1214,14 @@ root.addEventListener('click',event=>{clickAction(event).catch(showError)});
  root.addEventListener('change',event=>{
   if(event.target.id==='status-media'){
    const file=event.target.files?.[0],label=$('status-upload-label');
-   if(label)label.textContent=file?`${file.name} · ${formatBytes(file.size)} · Ready to post`:'Only your selected audience can view this.';
+   if(label){
+    const limit=api.mediaLimitBytes||245*1024;
+    label.textContent=file
+      ?file.type.startsWith('video/')&&file.size>limit
+       ?`${file.name} is too large (${formatBytes(file.size)}). Limit: 245 KB.`
+       :`${file.name} · ${formatBytes(file.size)} · Ready to post`
+      :'Only your selected audience can view this.';
+   }
   }
   if(event.target.id==='media-file'){const file=event.target.files?.[0];if(file)selectPendingMedia(file)}
   if(event.target.id==='avatar-file'){const file=event.target.files?.[0];if(!file)return;if(!/^image\/(jpeg|png|webp|gif)$/.test(file.type)||file.size>5*1048576){toast('Select an image under 5 MB.','error');return}S.pendingAvatar=file;toast(`Selected ${file.name}. Save profile to upload.`)}
