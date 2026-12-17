@@ -122,7 +122,7 @@ export async function createService(){
   }
   if(Object.keys(updates).length)await update(ref(db),updates);
  };
- const upload=async(file,purpose,chatId='',onProgress=()=>{},people=[])=>{
+ const upload=async(file,purpose,chatId='',onProgress=()=>{},people=[],statusId='')=>{
   if(!isAllowedMedia(file)||!isMediaType(file?.type))fail('Unsupported media format.');
   const clean=await compressImage(file);
   if(clean.size>MEDIA_LIMIT)fail('Free RTDB media must be below 245 KB. Photos are compressed; large videos require Firebase Storage.');
@@ -133,7 +133,7 @@ export async function createService(){
   onProgress(20);
   const allowedTo=Object.fromEntries(people.map(id=>[id,true]));
   const object={owner:mine(),purpose,chatId,mime:clean.type,size:clean.size,
-   allowedTo,data,at:Date.now()};
+   allowedTo,data,at:Date.now(),...(statusId?{statusId}:{})};
   await set(at('crodytoMedia',id),object);
   onProgress(100);
   return {path:id,type:fileType(clean.type),mime:clean.type,size:clean.size,
@@ -511,7 +511,13 @@ export async function createService(){
    if(!text&&!data.path)fail('Enter status text or select a file.');
    if(text.length>550)fail('Status text must be below 550 characters.');
    const list=await statusViewers();
-   const owner=mine(),cfg=await privacy(),id=push(at('stories',owner)).key;
+   const owner=mine(),cfg=await privacy(),id=data.statusId||push(at('stories',owner)).key;
+   if(data.statusId){
+    if(!data.path)fail('Status attachment is missing.');
+    const media=await read('crodytoMedia',data.path);
+    if(media?.owner!==owner||media?.purpose!=='status'||media?.statusId!==id)
+     fail('Status attachment does not belong to this update.');
+   }
    // Firebase RTDB drops empty objects. Keep an author-only audience valid.
    const visibleTo={...Object.fromEntries(list.map(x=>[x,true])),[owner]:true};
    const item={owner:mine(),type:data.type||'text',text,path:data.path||'',mime:data.mime||'',
@@ -530,6 +536,13 @@ export async function createService(){
    const owner=mine(),item=await read('stories',owner,statusId);
    if(!item)return {ok:true};
    const updates={['stories/'+owner+'/'+statusId]:null};
+   // Delete the new linked RTDB attachment too; do not touch media belonging
+   // to an original status that another user has reshared.
+   if(item.path&&typeof item.path==='string'&&!item.path.includes('/')){
+    const media=await read('crodytoMedia',item.path).catch(()=>null);
+    if(media?.owner===owner&&media?.purpose==='status'&&media?.statusId===statusId)
+     updates['crodytoMedia/'+item.path]=null;
+   }
    for(const viewer of Object.keys(item.visibleTo||{})){
     if(viewer===owner)continue;
     updates['statusFeeds/'+viewer+'/'+owner+'/'+statusId]=null;
@@ -538,7 +551,12 @@ export async function createService(){
   },
   watchStatuses:(owner,cb)=>watch(owner===mine()?['stories',owner]:['statusFeeds',mine(),owner],cb),
   watchStatusViews:cb=>watch(['statusViews',mine()],cb),
-  uploadStatus:async(file,onProgress)=>upload(file,'status','',onProgress,[mine(),...await statusViewers()]),
+  uploadStatus:async(file,onProgress)=>{
+   // The status ID is allocated before media upload. Security Rules can then
+   // link access to the actual live story, not merely a stale allowedTo map.
+   const statusId=push(at('stories',mine())).key;
+   return {...await upload(file,'status','',onProgress,[mine(),...await statusViewers()],statusId),statusId};
+  },
   uploadMedia:(chatId,file,onProgress)=>upload(file,'chat',chatId,onProgress),
   uploadAvatar:async file=>{
    if(!file?.type?.startsWith('image/'))fail('Select an image.');
