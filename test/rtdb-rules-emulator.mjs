@@ -36,6 +36,24 @@ try{
  await assertFails(eve.ref('messages/direct1').once('value'));
  await assertSucceeds(alice.ref('messages/direct1/msg1').set({sender:'alice',type:'text',text:'hello',at:Date.now()}));
  await assertSucceeds(bob.ref('messages/direct1').once('value'));
+ // A single authorized multi-location write delivers the message together
+ // with both participants' inbox previews or fails as one unit.
+ const atomicAt=Date.now();
+ await assertSucceeds(alice.ref().update({
+  'messages/direct1/atomic':{sender:'alice',type:'text',text:'Atomic delivery',at:atomicAt},
+  'chats/direct1/updatedAt':atomicAt,
+  'userChats/alice/direct1/lastText':'Atomic delivery',
+  'userChats/alice/direct1/lastSender':'alice',
+  'userChats/alice/direct1/updatedAt':atomicAt,
+  'userChats/bob/direct1/lastText':'Atomic delivery',
+  'userChats/bob/direct1/lastSender':'alice',
+  'userChats/bob/direct1/updatedAt':atomicAt
+ }));
+ const delivered=await assertSucceeds(bob.ref('messages/direct1/atomic').once('value'));
+ assert.equal(delivered.val().text,'Atomic delivery');
+ const inbox=await assertSucceeds(bob.ref('userChats/bob/direct1').once('value'));
+ assert.equal(inbox.val().lastText,'Atomic delivery');
+
  await assertFails(eve.ref('messages/direct1/evil').set({sender:'eve',type:'text',text:'bad',at:Date.now()}));
  await assertFails(bob.ref('messages/direct1/fake').set({sender:'alice',type:'text',text:'impersonated',at:Date.now()}));
  await assertSucceeds(bob.ref('readReceipts/direct1/bob').set(Date.now()));
@@ -128,9 +146,15 @@ try{
  await assertFails(alice.ref('otp/secret').once('value'));
 
  // End-to-end rules for signup, friend acceptance, membership, calls, media and groups.
- const charlie=env.authenticatedContext('charlie').database();
+ const unverified=env.authenticatedContext('unverified').database();
+ await assertFails(unverified.ref('usernames/unverified').set('unverified'));
+ const charlie=env.authenticatedContext('charlie',{email_verified:true}).database();
+ await assertSucceeds(charlie.ref('usernames/temporarycharlie').set('charlie'));
+ await assertSucceeds(charlie.ref('usernames/temporarycharlie').remove());
  await assertSucceeds(charlie.ref('usernames/charlie').set('charlie'));
  await assertSucceeds(charlie.ref('profiles/charlie').set({uid:'charlie',name:'Charlie',username:'charlie',createdAt:Date.now()}));
+ await assertFails(charlie.ref('usernames/charlie').remove());
+ await assertFails(charlie.ref('usernames/anothercharlie').set('charlie'));
  await assertFails(eve.ref('usernames/charlie').set('eve'));
  await assertFails(charlie.ref('profiles/alice').update({name:'Hacked'}));
  // Sender can withdraw only their own request; can send again after withdrawal.
