@@ -133,7 +133,7 @@ try{
  const emptyPrivacy=await assertSucceeds(eve.ref('statusPrivacy/eve').once('value'));
  assert.equal(emptyPrivacy.exists(),false);
  await assertSucceeds(eve.ref('crodytoMedia/eve-photo').set({
-  owner:'eve',purpose:'status',mime:'image/png',size:3,at:Date.now(),
+  owner:'eve',purpose:'status',statusId:'private-photo',mime:'image/png',size:3,at:Date.now(),
   allowedTo:{eve:true},data:'AAAA'
  }));
  const privatePhoto={owner:'eve',type:'image',path:'eve-photo',mime:'image/png',
