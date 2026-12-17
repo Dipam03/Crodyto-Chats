@@ -58,7 +58,7 @@ export async function createService(){
  // Production bundles NEVER use emulators. The separate CI build flag is
  // effective only on the loopback hostname and swaps the project ID to demo-*.
  const localE2E=import.meta.env?.VITE_CRODYTO_E2E_EMULATORS==='1'
-  && /^(localhost|127\\.0\\.0\\.1)$/.test(location.hostname);
+  && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
  const config=localE2E?{
   ...firebaseConfig,projectId:'demo-crodyto',
   authDomain:'demo-crodyto.firebaseapp.com',
