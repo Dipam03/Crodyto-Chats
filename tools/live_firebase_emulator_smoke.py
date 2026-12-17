@@ -11,13 +11,24 @@ def sign_in(browser,email,viewport):
     context=browser.new_context(viewport=viewport)
     page=context.new_page()
     errors=[]
+    responses=[]
+    failed=[]
     page.on('pageerror',lambda err: errors.append(str(err)))
+    page.on('response',lambda response: responses.append((response.status,response.url.split('?')[0])) if response.status>=400 else None)
+    page.on('requestfailed',lambda request: failed.append(request.url.split('?')[0]))
     page.goto(BASE,wait_until='domcontentloaded',timeout=30000)
     expect(page.locator('form[data-form="password-login"]')).to_be_visible(timeout=20000)
     page.locator('#signin-email').fill(email)
     page.locator('#signin-password').fill(PASSWORD)
     page.locator('form[data-form="password-login"] [type="submit"]').click()
-    expect(page.locator('.app-shell')).to_be_visible(timeout=25000)
+    try:
+        expect(page.locator('.app-shell')).to_be_visible(timeout=25000)
+    except AssertionError:
+        print('E2E LOGIN DIAGNOSTICS',email,{
+            'page':page.url,'body':page.locator('body').inner_text()[:600],
+            'exceptions':errors[:6],'http_errors':responses[:8],'requests_failed':failed[:8]
+        },flush=True)
+        raise
     return context,page,errors
 
 def open_friend_search(page,username):
