@@ -9,7 +9,7 @@ import base64
 BASE='http://127.0.0.1:4173/'
 PASSWORD='EmulatorOnly!2937'
 PHOTO=Path('/tmp/crodyto-emulated-photo.png')
-PHOTO.write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC0lEQVR42mP8/x8AAusB9XPHbEcAAAAASUVORK5CYII='))
+PHOTO.write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9XPHbEcAAAAASUVORK5CYII='))
 
 def sign_in(browser,email,viewport):
     context=browser.new_context(viewport=viewport)
