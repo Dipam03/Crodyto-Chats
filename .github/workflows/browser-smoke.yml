@@ -63,6 +63,9 @@ jobs:
       - name: Verify mobile media preview, cancel and explicit Send
         run: python tools/media_draft_smoke.py
 
+      - name: Check chat composer and Status activity layouts at eight real viewport sizes
+        run: python tools/chat_status_layout_smoke.py
+
       - name: Verify full-viewport desktop and unified light dark accent theme
         run: python tools/desktop_fullscreen_smoke.py
 
