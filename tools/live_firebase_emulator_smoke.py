@@ -3,9 +3,13 @@
 No production credentials, no ?demo=1, no production database writes.
 """
 from playwright.sync_api import sync_playwright,expect
+from pathlib import Path
+import base64
 
 BASE='http://127.0.0.1:4173/'
 PASSWORD='EmulatorOnly!2937'
+PHOTO=Path('/tmp/crodyto-emulated-photo.png')
+PHOTO.write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC0lEQVR42mP8/x8AAusB9XPHbEcAAAAASUVORK5CYII='))
 
 def sign_in(browser,email,viewport):
     context=browser.new_context(viewport=viewport)
@@ -73,6 +77,14 @@ with sync_playwright() as p:
   b.locator('#message-input').fill('Received, Alex! - real RTDB')
   b.locator('#message-form [type="submit"]').click()
   expect(a.locator('.message-text',has_text='Received, Alex! - real RTDB')).to_be_visible(timeout=15000)
+  a.locator('#media-file').set_input_files(str(PHOTO))
+  expect(a.locator('#pending-media')).to_be_visible()
+  a.locator('#message-input').fill('Emulator picture attachment')
+  a.locator('#message-form .send-button').click()
+  expect(a.locator('#pending-media')).to_be_hidden(timeout=15000)
+  expect(b.locator('.media-caption',has_text='Emulator picture attachment')).to_be_visible(timeout=15000)
+  expect(b.locator('.image-attachment')).to_be_visible(timeout=15000)
+  print('PASS real emulator photo upload + delivery to recipient',flush=True)
   print('PASS real emulator bidirectional RTDB chat & realtime updates',flush=True)
 
   a.locator('[data-tab="status"]:visible').first.click()
@@ -99,6 +111,19 @@ with sync_playwright() as p:
   expect(e.locator('.status-pullup')).to_have_count(0)
   e.locator('[data-tab="status"]:visible').first.click()
   expect(e.locator('[data-action="view-status"][data-uid="e2e-alex"]')).to_have_count(0)
+  # Upload and publish an actual status attachment with a linked status ID.
+  a.locator('.dialog [data-action="close-modal"]').first.click()
+  a.locator('[data-action="create-status"]:visible').first.click()
+  a.locator('#status-media').set_input_files(str(PHOTO))
+  a.locator('#status-text').fill('Emulator photo status with caption')
+  a.locator('[data-form="create-status"] [type="submit"]').click()
+  expect(a.locator('.dialog')).to_have_count(0,timeout=15000)
+  b.locator('.mobile-back:visible').first.click()
+  b.locator('[data-tab="status"]:visible').first.click()
+  b.locator('[data-action="view-status"][data-uid="e2e-alex"]:visible').first.click()
+  expect(b.locator('.status-card-text',has_text='Emulator photo status with caption')).to_be_visible(timeout=15000)
+  expect(b.locator('.status-attachment img')).to_be_visible(timeout=15000)
+  print('PASS real emulator photo status upload and permitted viewer access',flush=True)
   print('PASS real emulator private status, view count, likes, replies and stranger isolation',flush=True)
   assert not aerrors,('Alex browser exceptions',aerrors)
   assert not berrors,('Bella browser exceptions',berrors)
