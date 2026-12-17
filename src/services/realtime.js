@@ -1,5 +1,6 @@
 // Crodyto Chats — Firebase Authentication + Realtime Database. No MongoDB or Firestore.
 import {initializeApp} from 'firebase/app';
+import {Capacitor} from '@capacitor/core';
 import {createChatExtras} from './extras-rtdb.js';
 import {getAuth,onAuthStateChanged,signOut,signInWithEmailAndPassword,sendPasswordResetEmail,
  updatePassword,sendEmailVerification,reload,GoogleAuthProvider,signInWithPopup,
@@ -68,6 +69,17 @@ export async function createService(){
  if(localE2E){
   connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
   connectDatabaseEmulator(db,'127.0.0.1',9000);
+ }
+ // Optional web App Check. Site keys are public; never ship a private
+ // enterprise API key or service account credential in a frontend bundle.
+ // ReCAPTCHA Enterprise is not appropriate for the native Capacitor WebView.
+ const appCheckSiteKey=String(import.meta.env?.VITE_FIREBASE_APPCHECK_SITE_KEY||'').trim();
+ if(appCheckSiteKey&&!localE2E&&!Capacitor.isNativePlatform()){
+  const {initializeAppCheck,ReCaptchaEnterpriseProvider}=await import('firebase/app-check');
+  initializeAppCheck(app,{
+   provider:new ReCaptchaEnterpriseProvider(appCheckSiteKey),
+   isTokenAutoRefreshEnabled:true
+  });
  }
 
  // Failure to enable persistence must never prevent the app from starting.
