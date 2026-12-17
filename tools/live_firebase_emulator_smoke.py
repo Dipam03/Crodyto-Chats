@@ -80,6 +80,9 @@ with sync_playwright() as p:
   a.locator('#status-text').fill('Private launch readiness status')
   a.locator('[data-form="create-status"] [type="submit"]').click()
   expect(a.locator('.dialog')).to_have_count(0,timeout=10000)
+  # Mobile chat view hides the bottom tabs while a conversation is open.
+  # Return to the chat list before navigating to Status.
+  b.locator('.mobile-back:visible').first.click()
   b.locator('[data-tab="status"]:visible').first.click()
   b.locator('[data-action="view-status"][data-uid="e2e-alex"]:visible').first.click()
   expect(b.locator('.status-card-text',has_text='Private launch readiness status')).to_be_visible(timeout=15000)
