@@ -49,10 +49,10 @@ try{
   'userChats/bob/direct1/lastSender':'alice',
   'userChats/bob/direct1/updatedAt':atomicAt
  }));
- const delivered=await assertSucceeds(bob.ref('messages/direct1/atomic').once('value'));
- assert.equal(delivered.val().text,'Atomic delivery');
- const inbox=await assertSucceeds(bob.ref('userChats/bob/direct1').once('value'));
- assert.equal(inbox.val().lastText,'Atomic delivery');
+ const atomicDeliverySnap=await assertSucceeds(bob.ref('messages/direct1/atomic').once('value'));
+ assert.equal(atomicDeliverySnap.val().text,'Atomic delivery');
+ const atomicInboxSnap=await assertSucceeds(bob.ref('userChats/bob/direct1').once('value'));
+ assert.equal(atomicInboxSnap.val().lastText,'Atomic delivery');
 
  await assertFails(eve.ref('messages/direct1/evil').set({sender:'eve',type:'text',text:'bad',at:Date.now()}));
  await assertFails(bob.ref('messages/direct1/fake').set({sender:'alice',type:'text',text:'impersonated',at:Date.now()}));
