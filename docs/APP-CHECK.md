@@ -12,7 +12,7 @@ Firebase public Web API keys and project IDs cannot be hidden from the browser. 
 
 ## Current release status
 
-**Not enabled in this repository or verified in production**, because the Firebase App Check site key and provider registration are not accessible to this chat. Until deployment is confirmed, report this as a blocker for public-scale launch, not a completed protection.
+**Optional App Check web SDK integration is present**, but it remains **disabled by default and unenforced in production**: the site key and Firebase Console provider registration are not accessible to this chat. Until deployment is confirmed, report this as a blocker for public-scale launch, not a completed protection.
 
 Official references: https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider and https://firebase.google.com/docs/app-check/enable-enforcement .
 
