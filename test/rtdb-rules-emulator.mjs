@@ -378,6 +378,26 @@ try{
  }));
  await assertFails(eve.ref('messages/'+replacement).once('value'));
 
+ // A deleted private status must revoke the attachment, even if someone
+ // kept its old RTDB media ID. Legacy unlinked media has a 24-hour cutoff.
+ const photoAt=Date.now(),photoId='owner-photo',storyId='photo-status';
+ await assertSucceeds(alice.ref('stories/alice/'+storyId).set({
+  owner:'alice',type:'image',text:'Private photo',path:photoId,
+  visibleTo:{alice:true,bob:true},at:photoAt,expiresAt:photoAt+86400000
+ }));
+ const photoMedia={owner:'alice',purpose:'status',statusId:storyId,
+  mime:'image/png',size:3,data:'AAAA',at:photoAt,allowedTo:{alice:true,bob:true}};
+ await assertFails(alice.ref('crodytoMedia/unbound-status').set({
+  ...photoMedia,statusId:null
+ }));
+ await assertSucceeds(alice.ref('crodytoMedia/'+photoId).set(photoMedia));
+ await assertSucceeds(bob.ref('crodytoMedia/'+photoId).once('value'));
+ await assertFails(eve.ref('crodytoMedia/'+photoId).once('value'));
+ await assertFails(bob.ref('crodytoMedia/'+photoId).remove());
+ await assertSucceeds(alice.ref('stories/alice/'+storyId).remove());
+ await assertFails(bob.ref('crodytoMedia/'+photoId).once('value'));
+ await assertSucceeds(alice.ref('crodytoMedia/'+photoId).remove());
+
  assert(true);
  console.log('PASS Realtime Database emulator: chats, receipts, privacy, blocked user, no impersonation');
 }finally{await env.cleanup()}
