@@ -1,16 +1,13 @@
-# Crodyto Chats: Calling, Ringing, Declined, Busy and No answer
+# Crodyto Chats — call delivery (active RTDB implementation)
 
-The app uses Firebase Cloud Firestore foreground signaling, not Cloud Functions:
+Updated 2026-12-17. The active call implementation uses `src/calling.js` WebRTC and `src/services/realtime.js` **Firebase Realtime Database** nodes: `calls/{chatId}/{callId}`, `userCalls/{uid}/{callId}`. Old references to Firestore signaling describe an inactive prototype.
 
-- **Calling…**: caller created the invite; the other app has not yet confirmed delivery.
-- **Ringing…**: recipient's signed-in, running app received the invite and wrote a Firebase server timestamp to `deliveredAt`. Only the callee may send that acknowledgement.
-- **Connected**: recipient answered and WebRTC completed remote SDP setup. Network quality can still vary.
-- **No answer**: caller closes an unanswered invite after 85 seconds.
-- **Call declined / Already on another call / Call cancelled**: distinct end reasons are saved to Firestore and shown on both devices.
-- Ending a call changes its Firestore status to `ended`; both open call UIs close automatically.
+- **Calling…** means the caller created an invite; the other running client has not acknowledged it.
+- **Ringing…** requires the receiver's running, signed-in client to write `deliveredAt` to the call record. It does not follow merely from "internet online".
+- **Connected** means WebRTC established the peer connection; microphone/camera permissions and a network route must be available.
+- **Answered / ended / declined / missed** are signaled in RTDB. When one side hangs up, the other **running** app listens to the updated record and closes its call UI.
+- **Unanswered timeout** occurs after the configured client timeout while the caller is still active.
 
-**Important:** Internet being ON does not itself prove the app can receive the incoming call. An Android app that's force-stopped, closed, or suspended can miss the invitation. Background notifications, system calls and notification quick replies require native FCM integration and a trusted sending backend. These have NOT been implemented or physically validated here. See Firebase Android receive-messages docs: https://firebase.google.com/docs/cloud-messaging/android/receive-messages.
+**Known limitations:** WebRTC currently has free public STUN defaults and optional, public-browser-configured TURN credentials; a secure short-lived TURN-credential service is not shipped. Calling can fail across mobile carrier NATs. No trusted Android FCM push sender, reliable killed-app incoming call alert, native quick-reply action or guaranteed background call handling is implemented. Do not present this as WhatsApp-like background calling in production.
 
-The updated security rules must be **backed up, merged with the old Vercel app rules, and published in Firebase Console** before this call feature works in production. GitHub Pages deploy alone does not publish Firestore rules. Do not blindly overwrite the old shared project rules.
-
-For reliable cellular call media, a TURN relay is still necessary on some NAT/network paths.
+These states are covered by some unit/emulator tests, **not** by real two-device WebRTC/Android tests. See [Launch Readiness](LAUNCH-READINESS.md) for release gates.
