@@ -433,7 +433,7 @@ export function createUI(root,api,{demo=false}={}){
    <div class="composer-wrap"><div class="pending-media" id="pending-media" hidden aria-live="polite"><div class="pending-media-visual"><img id="pending-media-image" alt="Selected photo preview" hidden><video id="pending-media-video" muted playsinline preload="metadata" hidden></video><span id="pending-media-icon" hidden>${ico('attach',25)}</span></div><div class="pending-media-copy"><strong id="pending-media-name"></strong><small id="pending-media-summary">Not sent yet · Tap Send to share</small></div><button type="button" class="pending-media-remove" data-action="cancel-pending-media" aria-label="Remove selected attachment" title="Remove attachment">${ico('close',20)}</button></div><div class="emoji-tray" id="emoji-tray" hidden>${['😀','😂','😍','🥰','👍','❤️','🎉','🙌','😊','🔥','🤝','✨','👋','😎','🙏','🎨','💯','🚀','🥳','💙'].map(emoji=>`<button type="button" class="emoji-choice" data-action="insert-emoji" data-emoji="${emoji}" aria-label="${emoji}">${emoji}</button>`).join('')}</div><div class="sticker-tray" id="sticker-tray" hidden><div class="sticker-tray-title">CRODYTO STICKERS · EXPRESS YOURSELF</div><div class="sticker-grid">${ORIGINAL_STICKERS.map(emoji=>`<button type="button" class="sticker-choice" data-action="send-sticker" data-emoji="${emoji}" aria-label="Send sticker ${emoji}">${emoji}</button>`).join('')}</div></div>
     <form id="message-form" data-form="send-message" class="composer"><div class="composer-tools"><button type="button" class="compose-tool" data-action="attach" title="Attach photo, video or audio" aria-label="Attach photo, video or audio">${ico('attach',22)}</button><input id="media-file" type="file" accept="image/*,video/*,audio/*" hidden><button type="button" class="compose-tool sticker-trigger" data-action="stickers" title="Send sticker" aria-label="Choose a sticker">🎨</button><button type="button" class="compose-tool emoji-trigger" data-action="emoji" title="Insert emoji" aria-label="Insert emoji">${ico('smile',22)}</button><button type="button" class="compose-tool" data-action="record" title="Record voice message" aria-label="Record voice message">${ico('mic',22)}</button></div>
     <textarea id="message-input" rows="1" maxlength="4000" placeholder="Type a message…" aria-label="Type a message"></textarea><button type="submit" class="send-button" aria-label="Send message">${ico('send',21)}</button></form>
-    <small class="composer-hint">Choose media to preview first · Tap Send to share · Photos auto-compressed to 245 KB</small></div>`;
+    <div class="send-feedback" id="send-feedback" role="alert" hidden></div><small class="composer-hint">Choose media to preview first · Tap Send to share · Photos auto-compressed to 245 KB</small></div>`;
   fillAvatars(main);drawMessages();drawMainHeader();
  }
  function chatTitle(c){if(!c)return 'Chat';return c.kind==='memo'?'Keep Memo':c.kind==='group'?c.title:(S.profiles[c.peerUid]?.name||c.title||'Friend')}
@@ -757,6 +757,14 @@ export function createUI(root,api,{demo=false}={}){
   await FileSharer.save({filename:safe,contentType:mime,base64Data:data,android:{saveDirectory:directory,relativePath:'Crodyto Chats'}});
   toast('File saved to device');
  }
+ function setSendFeedback(error){
+  const message=$('send-feedback');
+  if(!message)return;
+  message.hidden=!error;
+  message.textContent=error
+   ?'Could not send: '+parseError(error)+'. Your text/photo is still here — tap Send to retry.'
+   :'';
+ }
  function clearPendingMedia(){
   const old=S.pendingMedia;S.pendingMedia=null;
   if(old?.url)URL.revokeObjectURL(old.url);
@@ -813,9 +821,10 @@ export function createUI(root,api,{demo=false}={}){
    if(draft)draft.uploadedMedia=data;
    await api.sendMessage(chatId,{...data,text:caption});
    if(draft&&S.pendingMedia===draft)clearPendingMedia();
+   setSendFeedback(null);
    toast(`${type[0].toUpperCase()+type.slice(1)} sent`);
    return true;
-  }catch(err){showError(err);return false;}
+  }catch(err){setSendFeedback(err);showError(err);return false;}
   finally{
    S.uploading=false;
    if(prog)prog.hidden=true;
@@ -856,6 +865,7 @@ export function createUI(root,api,{demo=false}={}){
    // Report actual message delivery errors only. A later typing-indicator
    // permission failure must not claim a successfully sent message failed.
    await api.sendMessage(id,{type:'text',text});
+   setSendFeedback(null);
    if(input?.isConnected&&S.selected===id&&input.value.trim()===text){
     input.value='';input.style.height='auto';
    }
@@ -863,6 +873,7 @@ export function createUI(root,api,{demo=false}={}){
   }catch(err){
    // Keep the draft for retry on network/permission failures.
    if(input?.isConnected&&S.selected===id&&input.value.trim()!==text&&!input.value.trim())input.value=text;
+   setSendFeedback(err);
    showError(err);
   }
  }
