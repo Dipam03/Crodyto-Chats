@@ -4,9 +4,9 @@ import {createChatExtras} from './extras-rtdb.js';
 import {getAuth,onAuthStateChanged,signOut,signInWithEmailAndPassword,sendPasswordResetEmail,
  updatePassword,sendEmailVerification,reload,GoogleAuthProvider,signInWithPopup,
  sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,getAdditionalUserInfo,
- browserLocalPersistence,setPersistence} from 'firebase/auth';
+ browserLocalPersistence,setPersistence,connectAuthEmulator} from 'firebase/auth';
 import {getDatabase,ref,get,set,update,remove,push,onValue,query,limitToLast,
- onDisconnect,serverTimestamp,runTransaction} from 'firebase/database';
+ onDisconnect,serverTimestamp,runTransaction,connectDatabaseEmulator} from 'firebase/database';
 import {isAllowedMedia,fileType,normalizeUsername,validUsername} from '../lib/utils.js';
 import {normalizeStatusPrivacy,statusAudience} from '../lib/status-privacy.js';
 import {rankFriendsOfFriends} from '../lib/friend-suggestions.js';
@@ -55,7 +55,21 @@ async function compressImage(file){
  fail('Photo is too large. Try a smaller image.');
 }
 export async function createService(){
- const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getDatabase(app);
+ // Production bundles NEVER use emulators. The separate CI build flag is
+ // effective only on the loopback hostname and swaps the project ID to demo-*.
+ const localE2E=import.meta.env?.VITE_CRODYTO_E2E_EMULATORS==='1'
+  && /^(localhost|127\\.0\\.0\\.1)$/.test(location.hostname);
+ const config=localE2E?{
+  ...firebaseConfig,projectId:'demo-crodyto',
+  authDomain:'demo-crodyto.firebaseapp.com',
+  databaseURL:'https://demo-crodyto-default-rtdb.firebaseio.com'
+ }:firebaseConfig;
+ const app=initializeApp(config),auth=getAuth(app),db=getDatabase(app);
+ if(localE2E){
+  connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
+  connectDatabaseEmulator(db,'127.0.0.1',9000);
+ }
+
  // Failure to enable persistence must never prevent the app from starting.
  try{await setPersistence(auth,browserLocalPersistence)}catch(err){console.warn('Auth persistence:',err?.code||err?.message)}
  if(isSignInWithEmailLink(auth,location.href)){
