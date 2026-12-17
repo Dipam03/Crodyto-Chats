@@ -3,7 +3,7 @@ import {initializeApp} from 'firebase/app';
 import {Capacitor} from '@capacitor/core';
 import {createChatExtras} from './extras-rtdb.js';
 import {getAuth,onAuthStateChanged,signOut,signInWithEmailAndPassword,sendPasswordResetEmail,
- updatePassword,sendEmailVerification,reload,GoogleAuthProvider,signInWithPopup,
+ updatePassword,sendEmailVerification,reload,getIdToken,GoogleAuthProvider,signInWithPopup,
  sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,getAdditionalUserInfo,
  browserLocalPersistence,setPersistence,connectAuthEmulator} from 'firebase/auth';
 import {getDatabase,ref,get,set,update,remove,push,onValue,query,limitToLast,
@@ -177,7 +177,7 @@ export async function createService(){
    return {ok:true};
   },
   sendVerificationForExisting:()=>sendEmailVerification(auth.currentUser),
-  reloadVerification:async()=>{await reload(auth.currentUser);return auth.currentUser.emailVerified},
+  reloadVerification:async()=>{await reload(auth.currentUser);if(auth.currentUser.emailVerified)await getIdToken(auth.currentUser,true);return auth.currentUser.emailVerified},
   startVerifiedSignup:async email=>{
    if(!emailOK(email))fail('Enter a valid email address.');
    const url=new URL(location.href);url.hash='';url.search='';url.searchParams.set('signup','1');
@@ -200,6 +200,9 @@ export async function createService(){
   createProfile:async({name,username})=>{
    const handle=normalizeUsername(username),title=asText(name).trim(),id=mine();
    if(!service.isVerified())fail('Verify your email before creating your profile.');
+   // Firebase auth.currentUser.emailVerified can change before the cached ID token's
+   // email_verified claim refreshes. The RTDB username rule checks that claim.
+   await getIdToken(auth.currentUser,true);
    if(service.needsInitialPassword())fail('Set your password first.');
    if(!validUsername(handle)||title.length<2||title.length>60)fail('Invalid display name or username.');
    // Check before reserving a handle; otherwise a repeated onboarding attempt
