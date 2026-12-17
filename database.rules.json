@@ -27,7 +27,7 @@
     "usernames": {
       "$handle": {
         ".read": "auth != null",
-        ".write": "auth != null && $handle.matches(/^[a-z0-9_]{3,24}$/) && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && newData.val() === auth.uid))",
+        ".write": "auth != null && $handle.matches(/^[a-z0-9_]{3,24}$/) && (( !data.exists() && newData.val() === auth.uid && auth.token.email_verified === true && !root.child('profiles').child(auth.uid).exists() ) || ( data.val() === auth.uid && newData.val() === auth.uid ) || ( data.val() === auth.uid && !newData.exists() && !root.child('profiles').child(auth.uid).exists() ))",
         ".validate": "newData.isString() && newData.val() === auth.uid"
       }
     },
