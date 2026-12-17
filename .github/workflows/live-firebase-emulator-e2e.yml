@@ -1,0 +1,65 @@
+name: Real Firebase two-account E2E (Auth + RTDB emulators)
+on:
+  push:
+    branches: [main]
+    paths:
+      - database.rules.json
+      - src/**
+      - index.html
+      - vite.config.js
+      - tools/seed-live-emulator.mjs
+      - tools/run-live-emulator-e2e.sh
+      - tools/live_firebase_emulator_smoke.py
+      - .github/workflows/live-firebase-emulator-e2e.yml
+  pull_request:
+    paths:
+      - database.rules.json
+      - src/**
+      - index.html
+      - vite.config.js
+      - tools/seed-live-emulator.mjs
+      - tools/run-live-emulator-e2e.sh
+      - tools/live_firebase_emulator_smoke.py
+      - .github/workflows/live-firebase-emulator-e2e.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: crodyto-real-firebase-e2e-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  live-backend-emulators:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install frontend and local-only emulator tooling
+        run: |
+          npm install --no-fund
+          npm install --no-fund --no-save --legacy-peer-deps firebase-tools@latest @firebase/rules-unit-testing firebase-admin@latest
+      - name: Compile local-only emulator browser build
+        env:
+          VITE_CRODYTO_E2E_EMULATORS: '1'
+        run: npm run build
+      - name: Install Chromium browser test runner
+        run: |
+          python -m pip install playwright
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then sudo rm -f "$source"; fi
+          done
+          python -m playwright install --with-deps chromium
+      - name: Run actual Auth plus RTDB client code with three emulator accounts
+        env:
+          FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+          FIREBASE_DATABASE_EMULATOR_HOST: 127.0.0.1:9000
+        run: npx firebase-tools emulators:exec --only auth,database --project demo-crodyto "bash tools/run-live-emulator-e2e.sh"
