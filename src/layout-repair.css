@@ -36,6 +36,19 @@
 .conversation .composer:has(.send-button:disabled){
  opacity:.88;
 }
+.send-feedback{
+ display:block;
+ margin:8px 2px 4px;
+ padding:10px 12px;
+ border:1px solid var(--danger);
+ border-radius:11px;
+ background:var(--canvas);
+ color:var(--danger);
+ font-size:12px;
+ line-height:1.5;
+ overflow-wrap:anywhere;
+}
+.send-feedback[hidden]{display:none!important}
 .conversation .pending-media{
  width:100%;
  max-width:100%;
