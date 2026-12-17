@@ -190,10 +190,19 @@ export async function createService(){
    if(!service.isVerified())fail('Verify your email before creating your profile.');
    if(service.needsInitialPassword())fail('Set your password first.');
    if(!validUsername(handle)||title.length<2||title.length>60)fail('Invalid display name or username.');
+   // Check before reserving a handle; otherwise a repeated onboarding attempt
+   // could reserve a second username for an account with an existing profile.
+   if(await read('profiles',id))fail('Profile already exists.');
    const result=await runTransaction(at('usernames',handle),old=>old&&old!==id?undefined:id,{applyLocally:false});
    if(!result.committed)fail('Username is already taken.');
-   const existing=await read('profiles',id);if(existing)fail('Profile already exists.');
-   await set(at('profiles',id),{uid:id,name:title,username:handle,bio:'',avatarPath:'',createdAt:Date.now(),discoverable:false});
+   try{
+    await set(at('profiles',id),{uid:id,name:title,username:handle,bio:'',avatarPath:'',createdAt:Date.now(),discoverable:false});
+   }catch(error){
+    // When profile creation fails, release an unlinked reservation so the
+    // verified user can retry. Rules refuse deleting a bound username.
+    await remove(at('usernames',handle)).catch(err=>console.warn('Username reservation cleanup:',err?.code||err?.message));
+    throw error;
+   }
    return {ok:true};
   },
   updateProfile:async({name,bio,avatarPath})=>{
@@ -446,9 +455,10 @@ export async function createService(){
    const message={sender:mine(),type,text,at:now,
     ...(['image','video','audio'].includes(type)?{path:data.path,mime:data.mime||'',fileName:data.fileName||'',size:data.size||0}:{})};
    const item=push(at('messages',chatId)),key=item.key;
-   await set(item,message);
    const preview=type==='text'?text.slice(0,110):type==='sticker'?'Sticker '+text:text?text.slice(0,110):'Shared '+type;
-   const updates={['chats/'+chatId+'/updatedAt']:now};
+   // Atomic RTDB fanout: never save the message without updating every
+   // participant's inbox. On failure the sender can safely retry.
+   const updates={['messages/'+chatId+'/'+key]:message,['chats/'+chatId+'/updatedAt']:now};
    for(const id of people){
     updates['userChats/'+id+'/'+chatId+'/lastText']=preview;
     updates['userChats/'+id+'/'+chatId+'/lastSender']=mine();
